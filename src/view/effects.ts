@@ -20,7 +20,7 @@ import { glowTexture } from "./textures";
 
 const TRAIL_POINTS = 14;
 const TRAIL_INTERVAL = 0.035;
-const BEAM_TIME = 0.16;
+const BEAM_TIME = 0.12;
 const SPARKS = 140;
 
 const UP = new Vector3(0, 1, 0);
@@ -51,8 +51,8 @@ class TorpedoView extends Group {
       return s;
     };
     const color = side === PLAYER ? 0x18c8ff : 0xffa200;
-    this.core = sprite(0xffffff, 7);
-    this.halo = sprite(color, 24);
+    this.core = sprite(0xffffff, 10);
+    this.halo = sprite(color, 34);
     const geometry = new BufferGeometry();
     geometry.setAttribute(
       "position",
@@ -86,7 +86,7 @@ class TorpedoView extends Group {
     }
     this.core.position.copy(torpedo.position);
     this.halo.position.copy(torpedo.position);
-    this.halo.scale.setScalar(23 + 5 * Math.sin(time * 31 + torpedo.id));
+    this.halo.scale.setScalar(33 + 8 * Math.sin(time * 31 + torpedo.id));
 
     const position = this.trail.geometry.getAttribute("position");
     let previous = torpedo.position;
@@ -120,8 +120,8 @@ export class Effects extends Group {
   private readonly torpedoes = new Map<number, TorpedoView>();
   private fading: Fading[] = [];
   /** Thin at the pilot's end, so the beam has an even width on screen. */
-  private readonly beamAway = new CylinderGeometry(1, 0.07, 1, 6, 1, true);
-  private readonly beamToward = new CylinderGeometry(0.07, 1, 1, 6, 1, true);
+  private readonly beamAway = new CylinderGeometry(1, 0.085, 1, 6, 1, true);
+  private readonly beamToward = new CylinderGeometry(0.085, 1, 1, 6, 1, true);
 
   update(dt: number, time: number, torpedoes: Torpedo[]): void {
     const alive = new Set(torpedoes.map((t) => t.id));
@@ -153,12 +153,12 @@ export class Effects extends Group {
     });
   }
 
-  /** A beam from each muzzle, meeting at the target. */
-  phaser(muzzles: Vector3[], end: Vector3, side: Side): void {
+  /** One shot from one muzzle: a hot core in a wide glow, with a flash at both ends. */
+  phaser(from: Vector3, end: Vector3, side: Side): void {
     const object = new Group();
     const beam = side === PLAYER ? this.beamAway : this.beamToward;
-    const color = side === PLAYER ? 0x22e6ff : 0xffc400;
-    const materials = [color, 0xffffff].map(
+    const color = side === PLAYER ? 0x00c8ff : 0xffb000;
+    const materials = [color, color, 0xffffff].map(
       (c) =>
         new MeshBasicMaterial({
           color: c,
@@ -167,21 +167,41 @@ export class Effects extends Group {
           blending: AdditiveBlending,
         }),
     );
-    for (const from of muzzles) {
-      span.copy(end).sub(from);
-      const length = span.length();
-      materials.forEach((material, i) => {
-        const mesh = new Mesh(beam, material);
-        mesh.position.copy(from).addScaledVector(span, 0.5);
-        mesh.quaternion.setFromUnitVectors(UP, span.clone().divideScalar(length || 1));
-        const radius = i === 0 ? 0.6 : 0.22;
-        mesh.scale.set(radius, length, radius);
-        object.add(mesh);
-      });
+    span.copy(end).sub(from);
+    const length = span.length();
+    const radii = [2.6, 1.2, 0.55];
+    const beams = materials.map((material, i) => {
+      const mesh = new Mesh(beam, material);
+      mesh.position.copy(from).addScaledVector(span, 0.5);
+      mesh.quaternion.setFromUnitVectors(UP, span.clone().divideScalar(length || 1));
+      mesh.scale.set(radii[i], length, radii[i]);
+      object.add(mesh);
+      return mesh;
+    });
+    const flare = new SpriteMaterial({
+      map: glowTexture(),
+      color,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    });
+    const near = side === PLAYER ? from : end;
+    const far = side === PLAYER ? end : from;
+    for (const [at, size] of [[near, 1.6], [far, 15]] as const) {
+      const sprite = new Sprite(flare);
+      sprite.position.copy(at);
+      sprite.scale.setScalar(size);
+      object.add(sprite);
     }
     this.fade(object, BEAM_TIME, (t) => {
-      for (const m of materials) m.opacity = 1 - t * t;
-    }, () => materials.forEach((m) => m.dispose()));
+      const left = 1 - t;
+      materials[0].opacity = 0.35 * left;
+      materials[1].opacity = 0.9 * left;
+      materials[2].opacity = left;
+      flare.opacity = left;
+      // The beam collapses to a thread as it dies.
+      beams.forEach((mesh, i) => mesh.scale.set(radii[i] * left, length, radii[i] * left));
+    }, () => [...materials, flare].forEach((m) => m.dispose()));
   }
 
   /** `size` 1 is a torpedo burst, 4 a ship blowing up. */

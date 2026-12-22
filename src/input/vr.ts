@@ -49,6 +49,14 @@ export function readVrCommand(session: XRSession, settings: Settings): ShipComma
   return cmd;
 }
 
+/** A short buzz in one controller. */
+export function vibrate(session: XRSession, hand: XRHandedness, strength: number): void {
+  for (const source of session.inputSources) {
+    if (source.handedness !== hand) continue;
+    void source.gamepad?.hapticActuators?.[0]?.pulse(Math.min(1, strength), 30 + 90 * strength);
+  }
+}
+
 /** Pressing the right thumbstick asks to be put back into the pilot seat. */
 export function wantsRecenter(session: XRSession): boolean {
   for (const source of session.inputSources) {

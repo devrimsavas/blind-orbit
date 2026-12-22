@@ -88,8 +88,9 @@ export class EnemyShip extends Group {
   }
 
   /** Lets the shield flare up after a hit. */
-  struck(): void {
-    this.shield.material.opacity = 0.8;
+  struck(heavy: boolean): void {
+    const level = heavy ? 0.8 : 0.28;
+    this.shield.material.opacity = Math.max(this.shield.material.opacity, level);
   }
 
   update(dt: number, time: number, fighter: Fighter, viewer: Vector3): void {

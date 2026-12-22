@@ -17,7 +17,7 @@ import {
 } from "three";
 import { Sound } from "./audio/sound";
 import { DesktopInput } from "./input/desktop";
-import { readVrCommand, seatPilot, wantsRecenter } from "./input/vr";
+import { readVrCommand, seatPilot, vibrate, wantsRecenter } from "./input/vr";
 import type { Settings } from "./settings";
 import { leadPoint } from "./sim/aim";
 import { neutralCommand, type ShipCommand } from "./sim/command";
@@ -28,6 +28,7 @@ import {
   PHASER_COST,
   PLANET_RADIUS,
   TORPEDO_COST,
+  TORPEDO_DAMAGE,
 } from "./sim/constants";
 import { Duel, ENEMY, PLAYER, type DuelEvent } from "./sim/duel";
 import { createBoundary } from "./view/boundary";
@@ -84,6 +85,9 @@ export class Game {
   private readonly toHead = new Quaternion();
   private readonly dust = new Dust();
   private readonly planet: Planet;
+  /** Lights up the cockpit with every shot. */
+  private readonly muzzleLight = new PointLight(0x35d8ff, 0, 7, 1.2);
+  private readonly nextMuzzle: [number, number] = [0, 0];
   private readonly lavaLight = new DirectionalLight(0xff6a1a, 0);
 
   private readonly localVelocity = new Vector3();
@@ -143,7 +147,8 @@ export class Game {
     canopyLight.position.set(-0.7, 1.5, 0.75);
     const screenLight = new PointLight(0x2fd8ff, 0.35, 2.2, 1.6);
     screenLight.position.set(0, -0.3, -0.55);
-    this.rig.add(this.camera, this.hud, canopyLight, canopyLight.target, screenLight);
+    this.rig.add(this.camera, this.hud, canopyLight, canopyLight.target, screenLight, this.muzzleLight);
+    this.muzzleLight.position.set(0, -0.2, -1.9);
 
     this.scene.background = new Color(0x000000);
     this.scene.add(
@@ -237,8 +242,9 @@ export class Game {
     this.lavaLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
 
     this.cockpit?.update(dt, command, this.keyStates(command));
+    this.muzzleLight.intensity *= Math.exp(-dt * 18);
     this.localVelocity.copy(ship.velocity).applyQuaternion(this.toShip);
-    this.hud.update(session ? null : this.input.stick, this.localVelocity, this.findTarget());
+    this.hud.update(dt, session ? null : this.input.stick, this.localVelocity, this.findTarget());
     const showNotice = this.flying && this.time < this.notice.until;
     this.hud.message(showNotice ? this.notice.title : "", showNotice ? this.notice.subtitle : "");
 
@@ -321,11 +327,17 @@ export class Game {
     switch (event.type) {
       case "torpedo":
         this.sound.torpedo(event.side === PLAYER ? undefined : this.heard(event.position));
+        if (event.side === PLAYER) this.recoil(1);
         break;
       case "phaser": {
         const [ship, muzzles] =
           event.side === PLAYER ? [player, PLAYER_MUZZLES] : [enemy, ENEMY_MUZZLES];
-        const from = muzzles.map((m) => m.clone().applyQuaternion(ship.orientation).add(ship.position));
+        // Left and right fire in turn.
+        this.nextMuzzle[event.side] = 1 - this.nextMuzzle[event.side];
+        const from = muzzles[this.nextMuzzle[event.side]]
+          .clone()
+          .applyQuaternion(ship.orientation)
+          .add(ship.position);
         // A beam that hits the pilot's own ship ends just outside the windscreen.
         const end = event.end.clone();
         if (event.side === ENEMY && event.hit === "ship") {
@@ -333,20 +345,26 @@ export class Game {
         }
         this.effects.phaser(from, end, event.side);
         this.sound.phaser(event.side === PLAYER ? undefined : this.heard(ship.position));
-        if (event.hit === "ship") this.effects.explosion(event.end, 0.35);
+        if (event.side === PLAYER) this.recoil(0.3);
+        if (event.hit === "ship") this.effects.explosion(event.end, 0.4);
         break;
       }
       case "hit":
         if (event.side === PLAYER) {
           const strength = Math.min(1, event.damage / 5);
-          this.cockpit?.flash(0xff4a00, 0.3 + strength * 0.4);
-          this.shake = Math.max(this.shake, 0.5 + strength * 0.8);
+          this.cockpit?.flash(0xff4a00, 0.15 + strength * 0.55);
+          this.shake = Math.max(this.shake, 0.3 + strength);
           this.sound.impact(strength);
           if (event.ownTorpedo) this.announce("OUCH!", "THAT WAS YOUR OWN TORPEDO", 2.2);
         } else {
-          this.enemyShip?.struck();
-          this.effects.explosion(event.position, 0.8, 0xffb000);
-          this.sound.explosion(0.4, this.heard(event.position));
+          const heavy = event.damage >= TORPEDO_DAMAGE;
+          this.enemyShip?.struck(heavy);
+          this.hud.confirmHit(heavy);
+          this.sound.hitConfirmed(heavy);
+          if (heavy) {
+            this.effects.explosion(event.position, 1.5, 0xffb000);
+            this.sound.explosion(1, this.heard(event.position));
+          }
         }
         break;
       case "burst":
@@ -396,6 +414,15 @@ export class Game {
         }
         break;
     }
+  }
+
+  /** The kick of the pilot's own weapons: light, shaking and, in VR, the hands. */
+  private recoil(strength: number): void {
+    this.muzzleLight.intensity = Math.max(this.muzzleLight.intensity, 7 * strength);
+    this.hud.fired(0.3 + strength * 0.7);
+    this.shake = Math.max(this.shake, strength * 0.55);
+    const session = this.renderer.xr.getSession();
+    if (session) vibrate(session, strength > 0.5 ? "left" : "right", strength);
   }
 
   private advanceMatch(dt: number, command: ShipCommand): void {

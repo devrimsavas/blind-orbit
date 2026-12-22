@@ -2,8 +2,10 @@ import type { Vector3 } from "three";
 
 /** Synthesised sound. The enemy is heard from where it really is: vital in a blind fight. */
 export class Sound {
-  private ctx?: AudioContext;
+  private ctx?: BaseAudioContext;
   private master?: GainNode;
+  /** Weapons go through a saturating stage that makes them fat and loud. */
+  private drive?: WaveShaperNode;
   private engineGain?: GainNode;
   private engineFilter?: BiquadFilterNode;
   private noise?: AudioBuffer;
@@ -11,17 +13,30 @@ export class Sound {
   private nextAlarm = 0;
   private isMuted = false;
 
+  constructor(private readonly createContext: () => BaseAudioContext = () => new AudioContext()) {}
+
   /** Must be called from a click: browsers block sound until then. */
   start(): void {
     if (this.ctx) {
-      void this.ctx.resume();
+      if (this.ctx instanceof AudioContext) void this.ctx.resume();
       return;
     }
-    const ctx = new AudioContext();
+    const ctx = this.createContext();
     this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.isMuted ? 0 : 0.6;
-    this.master.connect(ctx.destination);
+    // Glues the layers together and keeps a busy fight from clipping.
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -16;
+    compressor.ratio.value = 5;
+    compressor.attack.value = 0.002;
+    compressor.release.value = 0.12;
+    this.master.connect(compressor).connect(ctx.destination);
+
+    this.drive = ctx.createWaveShaper();
+    this.drive.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 3.2));
+    this.drive.oversample = "2x";
+    this.drive.connect(this.master);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -70,7 +85,7 @@ export class Sound {
   }
 
   pause(): void {
-    void this.ctx?.suspend();
+    if (this.ctx instanceof AudioContext) void this.ctx.suspend();
   }
 
   set muted(value: boolean) {
@@ -110,17 +125,39 @@ export class Sound {
     this.tone("square", 1250, 1250, 0.06, 0.16);
   }
 
+  /** Three layers: a hard crack, the falling zap and a low thump underneath. */
   phaser(at?: Vector3): void {
-    this.tone("sawtooth", 1900, 240, 0.2, at ? 1.2 : 0.28, at);
+    const v = at ? 2 : 1;
+    // No two shots alike, or rapid fire turns into a buzz.
+    const pitch = 0.92 + 0.16 * Math.random();
+    this.burst("highpass", 3200, 1200, 0.045, v * 1.5, at, true);
+    this.tone("sawtooth", 2300 * pitch, 170, 0.13, v * 0.75, at, 0, true);
+    this.tone("square", 1150 * pitch, 85, 0.1, v * 0.45, at, 0, true);
+    this.tone("sine", 210, 48, 0.12, v * 1.1, at, 0, true);
   }
 
+  /** A heavy launch tube: clunk, deep punch, then the roar leaving the ship. */
   torpedo(at?: Vector3): void {
-    this.tone("sine", 620, 90, 0.42, at ? 2 : 0.55, at);
-    this.burst("bandpass", 1400, 300, 0.35, at ? 1.4 : 0.3, at);
+    const v = at ? 2.4 : 1;
+    this.burst("bandpass", 2200, 700, 0.05, v * 0.9, at, true);
+    this.tone("square", 130, 60, 0.09, v * 0.5, at, 0, true);
+    this.tone("sine", 190, 30, 0.55, v * 1.5, at, 0, true);
+    this.burst("lowpass", 2800, 120, 0.75, v * 0.95, at, true);
+    this.tone("sawtooth", 420, 55, 0.5, v * 0.3, at, 0.03, true);
   }
 
   explosion(size: number, at: Vector3): void {
-    this.burst("lowpass", 900, 40, 0.7 + size * 0.5, 1.6 + size * 1.4, at);
+    this.burst("highpass", 1800, 500, 0.07, 1.6, at, true);
+    this.tone("sine", 130, 24, 0.5 + size * 0.45, 2.4 + size, at, 0, true);
+    this.burst("lowpass", 1700, 45, 0.7 + size * 0.6, 2.4 + size * 1.4, at, true);
+  }
+
+  /** Dry metallic tick, or a crunch for a torpedo: the shot landed. */
+  hitConfirmed(heavy: boolean): void {
+    this.tone("square", 2100, 1500, 0.045, 0.2);
+    if (!heavy) return;
+    this.tone("square", 900, 140, 0.2, 0.4, undefined, 0.02, true);
+    this.burst("bandpass", 900, 200, 0.3, 0.8, undefined, true);
   }
 
   lock(on: boolean): void {
@@ -163,8 +200,8 @@ export class Sound {
   }
 
   /** Where a one-shot goes: straight to the speakers or to a place in space. */
-  private output(at?: Vector3): AudioNode {
-    if (!at) return this.master!;
+  private output(at: Vector3 | undefined, driven: boolean): AudioNode {
+    if (!at) return driven ? this.drive! : this.master!;
     const panner = this.panner(80);
     panner.positionX.value = at.x;
     panner.positionY.value = at.y;
@@ -180,6 +217,7 @@ export class Sound {
     volume: number,
     at?: Vector3,
     delay = 0,
+    driven = false,
   ): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime + delay;
@@ -190,18 +228,19 @@ export class Sound {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
-    const out = this.output(at);
+    const out = this.output(at, driven);
     osc.connect(gain).connect(out);
     osc.start(now);
     osc.stop(now + seconds);
     if (at) osc.onended = () => out.disconnect();
   }
 
-  private burst(type: BiquadFilterType, from: number, to: number, seconds: number, volume: number, at?: Vector3) {
+  private burst(type: BiquadFilterType, from: number, to: number, seconds: number, volume: number, at?: Vector3, driven = false) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const source = this.ctx.createBufferSource();
     source.buffer = this.noise!;
+    source.loop = true;
     const filter = this.ctx.createBiquadFilter();
     filter.type = type;
     filter.frequency.setValueAtTime(from, now);
@@ -209,10 +248,11 @@ export class Sound {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
-    const out = this.output(at);
+    const out = this.output(at, driven);
     source.connect(filter).connect(gain).connect(out);
     if (at) source.onended = () => out.disconnect();
-    source.start();
+    // Start somewhere random in the noise, so repeats differ.
+    source.start(now, Math.random() * 1.5);
     source.stop(now + seconds);
   }
 }

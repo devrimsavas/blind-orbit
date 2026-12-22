@@ -31,6 +31,11 @@ const flat = (color: number) =>
 
 /** Everything projected onto the windscreen, in the ship frame. */
 export class Hud extends Group {
+  private readonly reticle = new Group();
+  private readonly hitMark = new Group();
+  private readonly hitMaterial = flat(0xffffff);
+  private hitLevel = 0;
+  private kick = 0;
   private readonly aim = new Group();
   private readonly drift = new Group();
   private readonly bracket = new Group();
@@ -52,13 +57,25 @@ export class Hud extends Group {
       parent.add(mesh);
     };
 
-    const reticle = new Group();
+    const reticle = this.reticle;
     for (const s of [-1, 1]) {
       bar(reticle, cyan, s * 0.42, 0, 0.34, 0.075);
       bar(reticle, cyan, 0, s * 0.42, 0.075, 0.34);
     }
     bar(reticle, cyan, 0, 0, 0.1, 0.1);
     reticle.position.z = -DISTANCE;
+
+    // Hit confirmation: four diagonal strokes around the reticle.
+    for (const x of [-1, 1]) {
+      for (const y of [-1, 1]) {
+        const stroke = new Mesh(new PlaneGeometry(0.42, 0.1), this.hitMaterial);
+        stroke.position.set(x * 0.46, y * 0.46, 0);
+        stroke.rotation.z = (x * y * Math.PI) / 4;
+        this.hitMark.add(stroke);
+      }
+    }
+    this.hitMark.position.z = -DISTANCE;
+    this.add(this.hitMark);
 
     // Virtual stick: a solid diamond.
     this.aim.add(new Mesh(new CircleGeometry(0.17, 4), white));
@@ -92,6 +109,16 @@ export class Hud extends Group {
     this.add(reticle, this.aim, this.drift, this.bracket, this.lead, this.arrow, this.banner.mesh);
   }
 
+  /** The reticle jumps open with every shot. */
+  fired(strength: number): void {
+    this.kick = Math.max(this.kick, strength);
+  }
+
+  /** Tells the pilot that a shot landed. */
+  confirmHit(strong: boolean): void {
+    this.hitLevel = strong ? 1.6 : 1;
+  }
+
   /** Large message with a smaller second line. Empty text hides it. */
   message(title: string, subtitle = ""): void {
     const text = `${title}\n${subtitle}`;
@@ -117,10 +144,18 @@ export class Hud extends Group {
   }
 
   update(
+    dt: number,
     cursor: { x: number; y: number } | null,
     localVelocity: Vector3,
     target: TargetInfo | null,
   ): void {
+    this.kick *= Math.exp(-dt * 16);
+    this.reticle.scale.setScalar(1 + this.kick);
+    this.hitLevel *= Math.exp(-dt * 9);
+    this.hitMark.visible = this.hitLevel > 0.05;
+    this.hitMark.scale.setScalar(0.8 + 0.5 * this.hitLevel);
+    this.hitMaterial.opacity = Math.min(1, this.hitLevel);
+
     this.aim.visible = cursor !== null;
     if (cursor) this.aim.position.set(cursor.x * 2.6, cursor.y * 2.6, -DISTANCE);
 

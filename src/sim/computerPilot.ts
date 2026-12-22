@@ -16,6 +16,9 @@ interface Skill {
   agility: number;
   /** Pause between torpedoes, seconds. */
   trigger: number;
+  /** Length of a phaser burst and of the pause after it, seconds. */
+  burst: number;
+  pause: number;
   /** Remembers that shots and ships can pass through the wall. */
   usesWall: boolean;
   /** Chance to react to an incoming torpedo at all. */
@@ -24,9 +27,9 @@ interface Skill {
 }
 
 const SKILLS: Record<Difficulty, Skill> = {
-  easy: { reaction: 0.9, aimError: 0.085, agility: 0.5, trigger: 2.4, usesWall: false, alertness: 0.3, usesCloak: false },
-  normal: { reaction: 0.5, aimError: 0.045, agility: 0.75, trigger: 1.3, usesWall: false, alertness: 0.65, usesCloak: true },
-  hard: { reaction: 0.25, aimError: 0.018, agility: 1, trigger: 0.7, usesWall: true, alertness: 0.95, usesCloak: true },
+  easy: { reaction: 0.9, aimError: 0.085, agility: 0.5, trigger: 2.4, burst: 0.35, pause: 1.5, usesWall: false, alertness: 0.3, usesCloak: false },
+  normal: { reaction: 0.5, aimError: 0.045, agility: 0.75, trigger: 1.3, burst: 0.5, pause: 1.0, usesWall: false, alertness: 0.65, usesCloak: true },
+  hard: { reaction: 0.25, aimError: 0.018, agility: 1, trigger: 0.7, burst: 0.75, pause: 0.65, usesWall: true, alertness: 0.95, usesCloak: true },
 };
 
 /** What a pilot can see without sensors. */
@@ -58,6 +61,8 @@ export class ComputerPilot {
   private clock = 0;
   private nextError = 0;
   private nextTorpedo = 2;
+  private burstEnd = 0;
+  private nextBurst = 0;
   private nextSensorCheck = 3;
   private sensorOff = 0;
   private evadeUntil = 0;
@@ -259,7 +264,11 @@ export class ComputerPilot {
 
     const fresh = this.contact.age < 1.2;
     if (fresh && distance < PHASER_RANGE && off < 0.035 + 10 / distance && me.energy > 5) {
-      cmd.phaser = true;
+      if (this.clock > this.nextBurst) {
+        this.burstEnd = this.clock + this.skill.burst;
+        this.nextBurst = this.burstEnd + this.skill.pause * (0.7 + 0.6 * this.random());
+      }
+      cmd.phaser = this.clock < this.burstEnd;
     }
     if (this.contact.age < 2.5 && distance > 110 && distance < 850 && off < 0.05 && me.energy > 4 && this.clock > this.nextTorpedo) {
       cmd.torpedo = true;

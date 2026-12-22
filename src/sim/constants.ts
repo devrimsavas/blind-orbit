@@ -37,7 +37,7 @@ export const HIT_RADIUS = 16;
 export const TORPEDO_COST = 1;
 export const TORPEDO_DAMAGE = 4;
 export const TORPEDO_SPEED = 270;
-export const TORPEDO_RELOAD = 0.45;
+export const TORPEDO_RELOAD = 0.3;
 export const TORPEDO_LIMIT = 6;
 /** Seconds before a torpedo can hit the ship that fired it. */
 export const TORPEDO_ARMING = 0.8;
@@ -45,10 +45,11 @@ export const TORPEDO_ARMING = 0.8;
 export const TORPEDO_CROSSINGS = 2;
 export const TORPEDO_LIFETIME = 24;
 
-export const PHASER_COST = 1;
-export const PHASER_DAMAGE = 2;
+/** Many small shots: about 7 a second. */
+export const PHASER_COST = 0.35;
+export const PHASER_DAMAGE = 1;
 export const PHASER_RANGE = 300;
-export const PHASER_RELOAD = 0.4;
+export const PHASER_RELOAD = 0.14;
 
 /** Energy per second. */
 export const LOCK_COST = 0.5;
