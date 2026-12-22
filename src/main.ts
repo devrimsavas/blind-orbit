@@ -1,4 +1,4 @@
-import "@fontsource/orbitron/latin-700.css";
+import "@fontsource/michroma/latin-400.css";
 import "@fontsource/orbitron/latin-900.css";
 import "./style.css";
 import { Music } from "./audio/music";
