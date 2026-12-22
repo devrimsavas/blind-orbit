@@ -11,7 +11,7 @@ import {
 } from "three";
 import type { ShipCommand } from "../sim/command";
 import { glowMaterial, hullMaterial, inkMaterial } from "./cockpitMaterials";
-import { buildScreens, type KeyState, type Screens } from "./dashboard";
+import { buildScreens, type PanelState, type Screens } from "./dashboard";
 import type { Instruments } from "./instruments";
 import type { Model, ModelPart } from "./modelFile";
 
@@ -27,7 +27,7 @@ export class Cockpit extends Group {
     const hull = hullMaterial(panels);
     this.add(createPart(model.shell, hull), createPart(model.nose, hull));
     this.stick.add(createPart(model.stick, hull));
-    this.stick.position.set(0, -0.895, -0.66);
+    this.stick.position.set(0, -0.915, -0.575);
     this.add(this.stick);
     this.screens = buildScreens(instruments);
     this.add(this.screens.group);
@@ -52,8 +52,8 @@ export class Cockpit extends Group {
     this.flashLevel = level;
   }
 
-  update(dt: number, command: ShipCommand, keys: KeyState[]): void {
-    this.screens.setKeys(keys);
+  update(dt: number, command: ShipCommand, panel: PanelState, vr: boolean, time: number): void {
+    this.screens.update(panel, vr, time);
     const k = 1 - Math.exp(-dt * 14);
     this.stick.rotation.x += (command.pitch * 0.32 - this.stick.rotation.x) * k;
     this.stick.rotation.z += (-(command.yaw * 0.32 + command.roll * 0.15) - this.stick.rotation.z) * k;

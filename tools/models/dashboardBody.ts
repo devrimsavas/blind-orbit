@@ -7,7 +7,16 @@ import {
   Shape,
   Vector2,
 } from "three";
-import { BUTTON_STEP, BUTTON_Y, GAUGE_X, NAV_Y } from "../../src/view/dashboardLayout";
+import {
+  BUTTON_STEP,
+  BUTTON_Y,
+  GAUGE_HEIGHT,
+  GAUGE_X,
+  GAUGE_Y,
+  NAV_Y,
+  TRANSFER_HEIGHT,
+  TRANSFER_WIDTH,
+} from "../../src/view/dashboardLayout";
 import { block, chamferedRect, mirror, type PartBuilder, type Point, slab } from "./geometry";
 import { DARK, RUBBER, STEEL, WHITE } from "./palette";
 
@@ -80,9 +89,17 @@ export function buildDashboardBody(b: PartBuilder): void {
 
   for (const s of [-1, 1]) {
     // Tall gauge: outer plate, white bezel, rubber gasket.
-    b.at(slab(chamferedRect(0.225, 0.325, 0.03), 0.018, 0.005), [s * GAUGE_X, -0.005, 0.006], DARK, 0.6);
-    b.at(bezel(0.21, 0.305, 0.017, 0.028, 0.024), [s * GAUGE_X, -0.005, 0.022], WHITE, 0.5);
-    b.at(bezel(0.18, 0.275, 0.006, 0.014, 0.014), [s * GAUGE_X, -0.005, 0.022], RUBBER);
+    b.at(slab(chamferedRect(0.225, GAUGE_HEIGHT + 0.058, 0.03), 0.018, 0.005), [s * GAUGE_X, GAUGE_Y, 0.006], DARK, 0.6);
+    b.at(bezel(0.21, GAUGE_HEIGHT + 0.038, 0.017, 0.028, 0.024), [s * GAUGE_X, GAUGE_Y, 0.022], WHITE, 0.5);
+    b.at(bezel(0.18, GAUGE_HEIGHT + 0.008, 0.006, 0.014, 0.014), [s * GAUGE_X, GAUGE_Y, 0.022], RUBBER);
+
+    // Housing of the wide energy key.
+    b.at(block(0.208, 0.112, 0.06, 0.014), [s * (GAUGE_X + 0.012), BUTTON_Y, 0.022], WHITE, 0.6);
+    b.at(
+      bezel(TRANSFER_WIDTH + 0.014, TRANSFER_HEIGHT + 0.014, 0.008, 0.016, 0.012),
+      [s * (GAUGE_X + 0.012), BUTTON_Y, 0.054],
+      RUBBER,
+    );
 
     // Outer wing: vented service panel with status lamps.
     const wing = new Shape();

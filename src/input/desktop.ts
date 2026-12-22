@@ -2,7 +2,12 @@ import { neutralCommand, type ShipCommand } from "../sim/command";
 import type { Settings } from "../settings";
 import { VirtualStick } from "./virtualStick";
 
+/** A short tap on an energy key still moves a useful portion. */
+const TAP_MS = 500;
+
 export class DesktopInput {
+  private shieldUntil = 0;
+  private energyUntil = 0;
   readonly stick = new VirtualStick();
   private readonly keys = new Set<string>();
   /** Keys that went down since the last read. */
@@ -37,6 +42,7 @@ export class DesktopInput {
   reset(): void {
     this.keys.clear();
     this.pressed.clear();
+    this.shieldUntil = this.energyUntil = 0;
     this.stick.center();
   }
 
@@ -55,8 +61,18 @@ export class DesktopInput {
     cmd.brake = this.keys.has("KeyS") ? 1 : 0;
     cmd.phaser = this.keys.has("Mouse0");
     cmd.torpedo = this.keys.has("Mouse2");
-    cmd.toShield = this.keys.has("Digit1");
-    cmd.toEnergy = this.keys.has("Digit2");
+    // The number row and the numeric keypad both work.
+    const now = performance.now();
+    if (this.pressed.has("Digit1") || this.pressed.has("Numpad1")) {
+      this.shieldUntil = now + TAP_MS;
+      this.energyUntil = 0;
+    }
+    if (this.pressed.has("Digit2") || this.pressed.has("Numpad2")) {
+      this.energyUntil = now + TAP_MS;
+      this.shieldUntil = 0;
+    }
+    cmd.toShield = this.keys.has("Digit1") || this.keys.has("Numpad1") || now < this.shieldUntil;
+    cmd.toEnergy = this.keys.has("Digit2") || this.keys.has("Numpad2") || now < this.energyUntil;
     cmd.toggleLock = this.pressed.has("Space");
     cmd.toggleCloak = this.pressed.has("KeyQ");
     cmd.hyperspace = this.pressed.has("KeyE");

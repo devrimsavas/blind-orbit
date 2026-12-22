@@ -26,8 +26,8 @@ function screen(width: number, height: number) {
 /** Everything the cockpit screens show, painted to canvases. */
 export class Instruments {
   readonly nav = screen(384, 384);
-  readonly shield = screen(224, 340);
-  readonly energy = screen(224, 340);
+  readonly shield = screen(224, 276);
+  readonly energy = screen(224, 276);
 
   private readonly toShip = new Quaternion();
   private readonly planet = new Vector3();
@@ -180,16 +180,16 @@ export class Instruments {
     ctx.font = `900 38px ${FONT}`;
     ctx.fillText(label, w / 2, 44, w - 16);
 
-    const segments = 8;
+    const segments = 6;
     // Any remaining charge lights at least one segment.
     const lit = Math.ceil(Math.min(1, Math.max(0, fraction)) * segments);
     for (let i = 0; i < segments; i++) {
       ctx.fillStyle = i < lit ? color : "#0e2a3d";
-      ctx.fillRect(24, 224 - i * 21, 88, 15);
+      ctx.fillRect(24, 170 - i * 21, 88, 15);
     }
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 62px ${FONT}`;
-    ctx.fillText(String(Math.ceil(value)), 164, 172, 86);
+    ctx.fillText(String(Math.ceil(value)), 164, 142, 86);
 
     ctx.fillStyle = footWarning ? ORANGE : "#0b2438";
     ctx.fillRect(0, h - 84, w, 84);

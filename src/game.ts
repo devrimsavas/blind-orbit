@@ -5,6 +5,7 @@ import {
   Group,
   HemisphereLight,
   LoadingManager,
+  MathUtils,
   PointLight,
   PerspectiveCamera,
   Quaternion,
@@ -25,6 +26,8 @@ import { ComputerPilot } from "./sim/computerPilot";
 import {
   CLOAK_COST,
   HYPERSPACE_COST,
+  MAX_ENERGY,
+  MAX_SHIELD,
   PHASER_COST,
   PLANET_RADIUS,
   TORPEDO_COST,
@@ -33,7 +36,7 @@ import {
 import { Duel, ENEMY, PLAYER, type DuelEvent } from "./sim/duel";
 import { createBoundary } from "./view/boundary";
 import { Cockpit } from "./view/cockpit";
-import type { KeyState } from "./view/dashboard";
+import type { KeyState, PanelState } from "./view/dashboard";
 import { Dust } from "./view/dust";
 import { Effects } from "./view/effects";
 import { EnemyShip } from "./view/enemyShip";
@@ -43,8 +46,16 @@ import { decodeModel } from "./view/modelFile";
 import { Planet } from "./view/planet";
 import { createSky } from "./view/sky";
 
-const FOV = 78;
+/**
+ * Wide lenses stretch round things near the edge of the picture into eggs. So
+ * the desktop camera uses a moderate angle and sits further back in the seat.
+ */
+const FOV = 60;
+const MAX_HORIZONTAL_FOV = 98;
+const SEAT_BACK = 0.3;
+const LENS_SHIFT = 0.062;
 const GLANCE_ANGLE = 1.25;
+const { DEG2RAD, RAD2DEG } = MathUtils;
 const INSTRUMENT_INTERVAL = 1 / 20;
 const ROUNDS_TO_WIN = 3;
 const ROUND_PAUSE = 4.5;
@@ -188,6 +199,10 @@ export class Game {
 
   private resize(): void {
     this.camera.aspect = innerWidth / innerHeight;
+    const widest = Math.tan((MAX_HORIZONTAL_FOV / 2) * DEG2RAD) / this.camera.aspect;
+    this.camera.fov = Math.min(FOV, 2 * Math.atan(widest) * RAD2DEG);
+    // Shifts the picture, not the view direction: more dashboard, less canopy.
+    this.camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * LENS_SHIFT, innerWidth, innerHeight);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
   }
@@ -241,7 +256,7 @@ export class Game {
     this.lavaLight.position.copy(ship.position).negate().normalize();
     this.lavaLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
 
-    this.cockpit?.update(dt, command, this.keyStates(command));
+    this.cockpit?.update(dt, command, this.keyStates(command), session !== null, this.time);
     this.muzzleLight.intensity *= Math.exp(-dt * 18);
     this.localVelocity.copy(ship.velocity).applyQuaternion(this.toShip);
     this.hud.update(dt, session ? null : this.input.stick, this.localVelocity, this.findTarget());
@@ -255,12 +270,13 @@ export class Game {
     }
 
     // In VR the headset owns the camera: no glancing and no shaking there.
+    this.hud.position.z = session ? 0 : SEAT_BACK;
     if (!session) {
       const target = paused ? 0 : -this.input.glance * GLANCE_ANGLE;
       this.glance += (target - this.glance) * (1 - Math.exp(-dt * 11));
       this.shake *= Math.exp(-dt * 6);
       const jitter = () => (Math.random() - 0.5) * this.shake * 0.05;
-      this.camera.position.set(jitter(), jitter(), 0);
+      this.camera.position.set(jitter(), jitter(), SEAT_BACK);
       this.camera.rotation.set(jitter(), this.glance, 0, "YXZ");
     }
   }
@@ -296,17 +312,25 @@ export class Game {
     if (nearest < ALARM_RANGE) this.sound.torpedoAlarm(nearest);
   }
 
-  private keyStates(command: ShipCommand): KeyState[] {
+  private keyStates(command: ShipCommand): PanelState {
     const ship = this.duel.fighters[PLAYER];
     const state = (active: boolean, usable: boolean): KeyState =>
       !ship.alive ? "off" : active ? "active" : usable ? "ready" : "off";
-    return [
+    const flowing = command.toShield !== command.toEnergy;
+    const weapons = [
       state(command.phaser && ship.energy >= PHASER_COST, ship.energy >= PHASER_COST),
       state(command.torpedo && ship.energy >= TORPEDO_COST, ship.energy >= TORPEDO_COST),
       state(ship.locking, ship.energy >= 1 && !ship.cloaked),
       state(ship.cloaked, ship.energy >= 2 * CLOAK_COST),
       state(false, ship.energy >= HYPERSPACE_COST && ship.hyperspaceReload === 0),
     ];
+    const canFill = ship.energy > 0.5 && ship.shield < MAX_SHIELD;
+    const canDrain = ship.shield > 0.5 && ship.energy < MAX_ENERGY;
+    return {
+      weapons,
+      toShield: state(flowing && command.toShield && canFill, canFill),
+      toEnergy: state(flowing && command.toEnergy && canDrain, canDrain),
+    };
   }
 
   private findTarget(): TargetInfo | null {

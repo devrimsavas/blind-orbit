@@ -8,17 +8,34 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
 } from "three";
-import { BUTTON_STEP, BUTTON_Y, DASH_FRAME, GAUGE_X, NAV_Y } from "./dashboardLayout";
+import {
+  BUTTON_STEP,
+  BUTTON_Y,
+  DASH_FRAME,
+  GAUGE_HEIGHT,
+  GAUGE_WIDTH,
+  GAUGE_X,
+  GAUGE_Y,
+  NAV_Y,
+  TRANSFER_HEIGHT,
+  TRANSFER_WIDTH,
+} from "./dashboardLayout";
 import type { Instruments } from "./instruments";
 
-const show = (texture: CanvasTexture) => new MeshBasicMaterial({ map: texture, toneMapped: false });
+const show = (texture: CanvasTexture | null) => new MeshBasicMaterial({ map: texture, toneMapped: false });
 
 export type KeyState = "ready" | "active" | "off";
 
 export interface Screens {
   group: Group;
-  /** Lights the five weapon keys, left to right. */
-  setKeys(states: KeyState[]): void;
+  update(panel: PanelState, vr: boolean, time: number): void;
+}
+
+export interface PanelState {
+  /** The five weapon keys, left to right. */
+  weapons: KeyState[];
+  toShield: KeyState;
+  toEnergy: KeyState;
 }
 
 /** The parts that change: screens and weapon buttons, in the dashboard's frame. */
@@ -31,9 +48,9 @@ export function buildScreens(instruments: Instruments): Screens {
     group.add(mesh);
   };
   place(new Mesh(new CircleGeometry(0.149, 40), show(instruments.nav.texture)), 0, NAV_Y, 0.02);
-  const gauge = new PlaneGeometry(0.172, 0.267);
-  place(new Mesh(gauge, show(instruments.shield.texture)), -GAUGE_X, -0.005, 0.02);
-  place(new Mesh(gauge, show(instruments.energy.texture)), GAUGE_X, -0.005, 0.02);
+  const gauge = new PlaneGeometry(GAUGE_WIDTH, GAUGE_HEIGHT);
+  place(new Mesh(gauge, show(instruments.shield.texture)), -GAUGE_X, GAUGE_Y, 0.02);
+  place(new Mesh(gauge, show(instruments.energy.texture)), GAUGE_X, GAUGE_Y, 0.02);
 
   // A faint slanted reflection makes the screens read as glass.
   const glass = new MeshBasicMaterial({
@@ -44,26 +61,60 @@ export function buildScreens(instruments: Instruments): Screens {
     blending: AdditiveBlending,
   });
   place(new Mesh(new CircleGeometry(0.149, 40), glass), 0, NAV_Y, 0.026);
-  place(new Mesh(gauge, glass), -GAUGE_X, -0.005, 0.026);
-  place(new Mesh(gauge, glass), GAUGE_X, -0.005, 0.026);
+  place(new Mesh(gauge, glass), -GAUGE_X, GAUGE_Y, 0.026);
+  place(new Mesh(gauge, glass), GAUGE_X, GAUGE_Y, 0.026);
 
-  const keys = BUTTONS.map(({ label, draw }, i) => {
-    const textures: Record<KeyState, CanvasTexture> = {
-      ready: buttonTexture(label, draw, "#0a3550", "#04131f", "#3ff2ff"),
-      active: buttonTexture(label, draw, "#ffe23d", "#ff9d00", "#000000"),
-      off: buttonTexture(label, draw, "#1a222c", "#0b0f15", "#5c6d7e"),
-    };
-    const material = show(textures.off);
+  const weaponKeys = BUTTONS.map(({ label, draw, desktop, vr }, i) => {
+    const material = show(null);
     const key = new Mesh(new PlaneGeometry(0.068, 0.068), material);
     place(key, (i - 2) * BUTTON_STEP, BUTTON_Y, 0.057);
-    return { material, textures };
+    const faces = (hint: string) => keyFaces((colors) => buttonTexture(label, draw, hint, colors));
+    return { material, desktop: faces(desktop), vr: faces(vr) };
   });
+
+  const transferKey = (x: number, digit: string, vrHint: string, target: string) => {
+    const material = show(null);
+    const key = new Mesh(new PlaneGeometry(TRANSFER_WIDTH, TRANSFER_HEIGHT), material);
+    place(key, x, BUTTON_Y, 0.057);
+    // Three frames, so the arrows run while energy is flowing.
+    const frames = (hint: string) =>
+      [0, 1, 2].map((step) => keyFaces((colors) => transferTexture(hint, target, step, colors)));
+    return { material, desktop: frames(digit), vr: frames(vrHint) };
+  };
+  const shieldKey = transferKey(-GAUGE_X - 0.012, "1", "L", "SHIELD");
+  const energyKey = transferKey(GAUGE_X + 0.012, "2", "R", "ENERGY");
+
   return {
     group,
-    setKeys: (states) =>
-      states.forEach((state, i) => {
-        keys[i].material.map = keys[i].textures[state];
-      }),
+    update({ weapons, toShield, toEnergy }, vr, time) {
+      const mode = vr ? "vr" : "desktop";
+      weapons.forEach((state, i) => {
+        weaponKeys[i].material.map = weaponKeys[i][mode][state];
+      });
+      const step = Math.floor(time * 9) % 3;
+      shieldKey.material.map = shieldKey[mode][toShield === "active" ? step : 2][toShield];
+      energyKey.material.map = energyKey[mode][toEnergy === "active" ? step : 2][toEnergy];
+    },
+  };
+}
+
+interface KeyColors {
+  top: string;
+  bottom: string;
+  ink: string;
+}
+
+const KEY_COLORS: Record<KeyState, KeyColors> = {
+  ready: { top: "#0a3550", bottom: "#04131f", ink: "#3ff2ff" },
+  active: { top: "#ffe23d", bottom: "#ff9d00", ink: "#000000" },
+  off: { top: "#1a222c", bottom: "#0b0f15", ink: "#5c6d7e" },
+};
+
+function keyFaces(paint: (colors: KeyColors) => CanvasTexture): Record<KeyState, CanvasTexture> {
+  return {
+    ready: paint(KEY_COLORS.ready),
+    active: paint(KEY_COLORS.active),
+    off: paint(KEY_COLORS.off),
   };
 }
 
@@ -108,9 +159,11 @@ const ring = (ctx: CanvasRenderingContext2D, radius: number, from = 0, to = Math
 };
 
 /** Icons are drawn inside a 160 x 160 key, centred on (80, 62). */
-const BUTTONS: { label: string; draw: Draw }[] = [
+const BUTTONS: { label: string; desktop: string; vr: string; draw: Draw }[] = [
   {
     label: "PHASER",
+    desktop: "LMB",
+    vr: "RT",
     draw: (ctx) => {
       line(ctx, 30, 62, 130, 62);
       line(ctx, 104, 40, 130, 62, 104, 84);
@@ -118,6 +171,8 @@ const BUTTONS: { label: string; draw: Draw }[] = [
   },
   {
     label: "TORPEDO",
+    desktop: "RMB",
+    vr: "LT",
     draw: (ctx) => {
       ctx.beginPath();
       ctx.arc(94, 62, 20, 0, Math.PI * 2);
@@ -129,6 +184,8 @@ const BUTTONS: { label: string; draw: Draw }[] = [
   },
   {
     label: "LOCK",
+    desktop: "SPC",
+    vr: "A",
     draw: (ctx) => {
       ring(ctx, 26);
       line(ctx, 80, 20, 80, 46);
@@ -139,6 +196,8 @@ const BUTTONS: { label: string; draw: Draw }[] = [
   },
   {
     label: "CLOAK",
+    desktop: "Q",
+    vr: "B",
     draw: (ctx) => {
       ctx.setLineDash([14, 13]);
       ring(ctx, 36);
@@ -148,6 +207,8 @@ const BUTTONS: { label: string; draw: Draw }[] = [
   },
   {
     label: "HYPER",
+    desktop: "E",
+    vr: "X",
     draw: (ctx) => {
       ring(ctx, 38, 0.4, 4.4);
       ring(ctx, 21, 3.4, 7.6);
@@ -155,25 +216,58 @@ const BUTTONS: { label: string; draw: Draw }[] = [
   },
 ];
 
-function buttonTexture(
-  label: string,
-  draw: Draw,
-  top: string,
-  bottom: string,
-  ink: string,
-): CanvasTexture {
+function paintKey(ctx: CanvasRenderingContext2D, w: number, h: number, colors: KeyColors): void {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, colors.top);
+  g.addColorStop(1, colors.bottom);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = ctx.fillStyle = colors.ink;
+}
+
+const FONT = "'Arial Black', Impact, system-ui, sans-serif";
+
+/** `hint` is the key or controller button that triggers it. */
+function buttonTexture(label: string, draw: Draw, hint: string, colors: KeyColors): CanvasTexture {
   return canvasTexture(160, 160, (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 0, 160);
-    g.addColorStop(0, top);
-    g.addColorStop(1, bottom);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 160, 160);
-    ctx.strokeStyle = ctx.fillStyle = ink;
+    paintKey(ctx, 160, 160, colors);
     ctx.lineWidth = 9;
     ctx.lineJoin = "round";
+    ctx.save();
+    // Leave the top line to the hint.
+    ctx.translate(80, 75);
+    ctx.scale(0.72, 0.72);
+    ctx.translate(-80, -62);
     draw(ctx);
-    ctx.font = "900 29px 'Arial Black', Impact, system-ui, sans-serif";
+    ctx.restore();
     ctx.textAlign = "center";
-    ctx.fillText(label, 80, 142, 148);
+    ctx.font = `900 28px ${FONT}`;
+    ctx.fillText(label, 80, 146, 150);
+    ctx.font = `900 30px ${FONT}`;
+    ctx.fillText(hint, 80, 34, 150);
+  });
+}
+
+/** Wide key: a big key cap, running arrows and the name of what it fills. */
+function transferTexture(hint: string, target: string, step: number, colors: KeyColors): CanvasTexture {
+  return canvasTexture(400, 176, (ctx) => {
+    paintKey(ctx, 400, 176, colors);
+    ctx.lineWidth = 10;
+    ctx.strokeRect(18, 20, 118, 136);
+    ctx.textAlign = "center";
+    ctx.font = `900 108px ${FONT}`;
+    ctx.fillText(hint, 77, 127, 100);
+    for (let i = 0; i < 3; i++) {
+      ctx.globalAlpha = i <= step ? 1 : 0.25;
+      const x = 178 + i * 68;
+      ctx.beginPath();
+      ctx.moveTo(x, 78);
+      ctx.lineTo(x + 28, 26);
+      ctx.lineTo(x + 56, 78);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = `900 54px ${FONT}`;
+    ctx.fillText(target, 270, 146, 236);
   });
 }
