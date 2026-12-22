@@ -306,6 +306,7 @@ export class Game {
     this.around.planetColor.value.set(world.reflection);
     this.around.sky.value = sky;
     this.instruments.planetColor = world.chart;
+    this.hud.setColor(world.sight);
     // Frees graphics memory only; the pictures stay ready for a later visit.
     if (old && old.planet !== planet) {
       old.planet.dispose();

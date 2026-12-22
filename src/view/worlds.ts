@@ -9,6 +9,8 @@ export interface World {
   rim: number;
   /** Colour on the navigation screen. */
   chart: string;
+  /** Colour of the gun sight where the usual green would not stand out. */
+  sight?: number;
   /** Which texture colours shine by themselves: weights for red, green and blue ... */
   glowWeights: [number, number, number];
   /** ... and where the weighted sum starts and stops counting as light. */
@@ -75,6 +77,7 @@ export const WORLDS: World[] = [
     reflection: 0x5cff10,
     rim: 0x6cff20,
     chart: "#62ff1a",
+    sight: 0xffffff,
     glowWeights: [-0.6, 1, -0.3],
     glowRange: [0.08, 0.4],
     glowStrength: 1.1,
