@@ -1,6 +1,7 @@
 import "@fontsource/orbitron/latin-700.css";
 import "@fontsource/orbitron/latin-900.css";
 import "./style.css";
+import { Music } from "./audio/music";
 import { Game } from "./game";
 import type { Difficulty } from "./sim/computerPilot";
 import { loadSettings, saveSettings } from "./settings";
@@ -26,6 +27,16 @@ const game = new Game(
   toggleSound,
 );
 
+const music = new Music(`${import.meta.env.BASE_URL}music/theme.mp3`);
+function musicChanged(): void {
+  music.setVolume(settings.muted ? 0 : settings.volume * settings.music);
+}
+musicChanged();
+document.addEventListener("visibilitychange", () => {
+  // In a headset the page itself may count as hidden.
+  music.setSuspended(document.hidden && !game.renderer.xr.isPresenting);
+});
+
 /** Title picture first, as on the old arcade machines; any key opens the menu. */
 const splash = $("splash");
 function closeSplash(e: Event): void {
@@ -47,6 +58,7 @@ function setFlying(flying: boolean): void {
   game.input.reset();
   game.input.active = flying;
   menu.hidden = flying;
+  music.setFighting(flying);
   if (flying) {
     game.sound.start();
     flyButton.textContent = "RESUME";
@@ -149,10 +161,12 @@ $("vr-exit").addEventListener("click", () => void game.renderer.xr.getSession()?
 const sensitivity = $<HTMLInputElement>("sensitivity");
 const invert = $<HTMLInputElement>("invert");
 const volume = $<HTMLInputElement>("volume");
+const musicVolume = $<HTMLInputElement>("music");
 const soundButton = $<HTMLButtonElement>("sound");
 sensitivity.value = String(settings.mouseSensitivity);
 invert.checked = settings.invertPitch;
 volume.value = String(settings.volume);
+musicVolume.value = String(settings.music);
 showSound();
 
 function applySettings(): void {
@@ -171,6 +185,7 @@ function soundChanged(): void {
   saveSettings(settings);
   showSound();
   game.soundChanged();
+  musicChanged();
 }
 
 function toggleSound(): void {
@@ -187,6 +202,12 @@ volume.addEventListener("input", () => {
   settings.volume = Number(volume.value);
   settings.muted = settings.volume === 0;
   soundChanged();
+});
+
+musicVolume.addEventListener("input", () => {
+  settings.music = Number(musicVolume.value);
+  saveSettings(settings);
+  musicChanged();
 });
 
 const levels = document.querySelectorAll<HTMLButtonElement>("#levels button");
@@ -210,4 +231,4 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.repeat) toggleSound();
 });
 
-if (import.meta.env.DEV) Object.assign(window, { game });
+if (import.meta.env.DEV) Object.assign(window, { game, music });

@@ -7,11 +7,13 @@ export interface Settings {
   muted: boolean;
   /** 0 .. 1 */
   volume: number;
+  /** 0 .. 1, on top of `volume`. */
+  music: number;
   difficulty: Difficulty;
 }
 
 const KEY = "blind-orbit.settings";
-const DEFAULTS: Settings = { mouseSensitivity: 1, invertPitch: false, muted: false, volume: 0.8, difficulty: "normal" };
+const DEFAULTS: Settings = { mouseSensitivity: 1, invertPitch: false, muted: false, volume: 0.8, music: 0.8, difficulty: "normal" };
 
 export function loadSettings(): Settings {
   try {
