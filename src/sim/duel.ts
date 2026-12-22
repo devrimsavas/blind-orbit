@@ -15,7 +15,9 @@ import {
   PHASER_DAMAGE,
   PHASER_RANGE,
   PHASER_RELOAD,
+  PLANET_BURN,
   PLANET_DAMAGE,
+  PLANET_HIT,
   PLANET_RADIUS,
   RECHARGE,
   TORPEDO_ARMING,
@@ -66,7 +68,9 @@ export type DuelEvent =
   | { type: "phaser"; side: Side; end: Vector3; hit: "ship" | "torpedo" | null }
   | { type: "hit"; side: Side; position: Vector3; damage: number; ownTorpedo: boolean }
   | { type: "burst"; position: Vector3 }
-  | { type: "crash"; side: Side; speed: number }
+  | { type: "crash"; side: Side; speed: number; damage: number; position: Vector3 }
+  /** Scraping along the ground; reported on every step. */
+  | { type: "scrape"; side: Side }
   | { type: "crossing"; side: Side }
   | { type: "lock"; side: Side; on: boolean }
   | { type: "cloak"; side: Side; on: boolean }
@@ -191,10 +195,14 @@ export class Duel {
     f.throttle = cmd.throttle;
     if (motion.crossings > 0) events.push({ type: "crossing", side: f.side });
     if (motion.impact > 3) {
-      events.push({ type: "crash", side: f.side, speed: motion.impact });
-      this.damage(f, motion.impact * PLANET_DAMAGE, events);
-      if (!f.alive) return;
+      const damage = PLANET_HIT + motion.impact * PLANET_DAMAGE;
+      events.push({ type: "crash", side: f.side, speed: motion.impact, damage, position: f.position.clone() });
+      this.damage(f, damage, events);
+    } else if (motion.contact > 0) {
+      events.push({ type: "scrape", side: f.side });
+      this.damage(f, motion.contact * PLANET_BURN, events);
     }
+    if (!f.alive) return;
 
     f.phaserReload = Math.max(0, f.phaserReload - dt);
     f.torpedoReload = Math.max(0, f.torpedoReload - dt);

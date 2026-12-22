@@ -1,6 +1,7 @@
 import "./style.css";
 import { Game } from "./game";
 import type { Difficulty } from "./sim/computerPilot";
+import { startScroller } from "./view/scroller";
 import { loadSettings, saveSettings } from "./settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,6 +27,7 @@ const game = new Game(
 
 /** Title picture first, as on the old arcade machines; any key opens the menu. */
 const splash = $("splash");
+const stopScroller = startScroller($<HTMLCanvasElement>("scroller"));
 function closeSplash(e: Event): void {
   if (e instanceof KeyboardEvent && e.repeat) return;
   // This key press belongs to the title picture alone.
@@ -35,7 +37,10 @@ function closeSplash(e: Event): void {
   removeEventListener("pointerdown", closeSplash, true);
   menu.hidden = false;
   splash.classList.add("leaving");
-  setTimeout(() => splash.remove(), 450);
+  setTimeout(() => {
+    stopScroller();
+    splash.remove();
+  }, 450);
 }
 addEventListener("keydown", closeSplash, true);
 addEventListener("pointerdown", closeSplash, true);

@@ -28,6 +28,8 @@ export interface ShipEvents {
   crossings: number;
   /** Speed of the hardest planet impact during the update, 0 if none. */
   impact: number;
+  /** Seconds spent touching the ground. */
+  contact: number;
 }
 
 export function createShip(): ShipState {
@@ -54,7 +56,7 @@ export function applyGravity(position: Vector3, velocity: Vector3, dt: number): 
 }
 
 export function updateShip(ship: ShipState, command: ShipCommand, dt: number): ShipEvents {
-  const events: ShipEvents = { crossings: 0, impact: 0 };
+  const events: ShipEvents = { crossings: 0, impact: 0, contact: 0 };
   const steps = Math.max(1, Math.ceil(dt / MAX_STEP));
   for (let i = 0; i < steps; i++) step(ship, command, dt / steps, events);
   return events;
@@ -97,6 +99,8 @@ function step(ship: ShipState, cmd: ShipCommand, dt: number, events: ShipEvents)
   if (wrapPosition(position, velocity)) events.crossings++;
 
   const floor = PLANET_RADIUS + SHIP_RADIUS;
+  // The hand's breadth above the ground counts too: a resting ship hops a little.
+  if (position.lengthSq() < (floor + 0.5) ** 2) events.contact += dt;
   if (position.lengthSq() < floor * floor) {
     normal.copy(position).normalize();
     const into = -velocity.dot(normal);

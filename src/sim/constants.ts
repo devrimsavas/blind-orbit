@@ -57,5 +57,9 @@ export const CLOAK_COST = 1.6;
 export const HYPERSPACE_COST = 8;
 export const HYPERSPACE_RELOAD = 4;
 
-/** Shield lost per m/s of speed when hitting the planet. */
-export const PLANET_DAMAGE = 0.12;
+/** Hitting the planet always costs this much shield ... */
+export const PLANET_HIT = 4;
+/** ... plus this much per m/s of speed. */
+export const PLANET_DAMAGE = 0.15;
+/** Shield lost per second while scraping along or resting on the ground. */
+export const PLANET_BURN = 6;

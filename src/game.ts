@@ -140,6 +140,7 @@ export class Game {
   private time = 0;
   private glance = 0;
   private shake = 0;
+  private nextScrape = 0;
   private sinceInstruments = Infinity;
   private needsSeating = true;
   private vrReady = false;
@@ -612,10 +613,27 @@ export class Game {
         break;
       case "crash":
         if (event.side === PLAYER) {
-          const strength = Math.min(1, event.speed / 120);
-          this.cockpit?.flash(0xff5a00, 0.25 + strength * 0.5);
-          this.shake = Math.max(this.shake, strength);
+          const strength = Math.min(1, 0.4 + event.speed / 150);
+          this.cockpit?.flash(0xff5a00, 0.3 + strength * 0.5);
+          this.shake = Math.max(this.shake, 0.4 + strength);
           this.sound.impact(strength);
+          this.announce("CRASH!", `SHIELD -${Math.round(event.damage)}`, 1.6);
+          // Leave the pilot time to read it.
+          this.nextScrape = this.time + 1;
+        } else {
+          this.effects.explosion(event.position, 1.2, 0xffb000);
+          this.sound.explosion(0.8, this.heard(event.position));
+        }
+        break;
+      case "scrape":
+        if (event.side === PLAYER) {
+          this.shake = Math.max(this.shake, 0.45);
+          if (this.time > this.nextScrape) {
+            this.nextScrape = this.time + 0.25;
+            this.cockpit?.flash(0xff5a00, 0.3);
+            this.sound.impact(0.3);
+            this.announce("PULL UP!", "THE GROUND EATS YOUR SHIELD", 0.6);
+          }
         }
         break;
       case "crossing":

@@ -9,10 +9,12 @@ import {
   MAX_ENERGY,
   MAX_SHIELD,
   PHASER_DAMAGE,
+  PLANET_RADIUS,
+  SHIP_RADIUS,
   TORPEDO_DAMAGE,
   TORPEDO_SPEED,
 } from "../src/sim/constants";
-import { Duel, type DuelEvent, type Side } from "../src/sim/duel";
+import { Duel, idle, type DuelEvent, type Side } from "../src/sim/duel";
 
 const cmd = (part: Partial<ShipCommand> = {}): ShipCommand => ({ ...neutralCommand(), ...part });
 
@@ -174,6 +176,40 @@ describe("aiming", () => {
       worst = Math.max(worst, closest);
     }
     expect(worst).toBeLessThan(15);
+  });
+});
+
+describe("planet", () => {
+  const above = (height: number, speed: number) => {
+    const duel = new Duel(seeded(1));
+    const [player, enemy] = duel.fighters;
+    enemy.position.set(0, 800, 0);
+    player.position.set(0, 0, PLANET_RADIUS + SHIP_RADIUS + height);
+    player.velocity.set(0, 0, -speed);
+    return { duel, player };
+  };
+
+  it("takes shield for every crash, more when faster", () => {
+    const loss = (speed: number) => {
+      const { duel, player } = above(1, speed);
+      const events = duel.update(0.1, idle);
+      expect(events.some((e) => e.type === "crash")).toBe(true);
+      return MAX_SHIELD - player.shield;
+    };
+    expect(loss(10)).toBeGreaterThan(4);
+    expect(loss(100)).toBeGreaterThan(loss(10) + 10);
+  });
+
+  it("nobody can rest on the ground: the shield burns away, then the ship", () => {
+    const { duel, player } = above(0, 0);
+    let time = 0;
+    while (player.alive && time < 20) {
+      duel.update(1 / 60, idle);
+      time += 1 / 60;
+    }
+    expect(player.alive).toBe(false);
+    expect(time).toBeGreaterThan(3);
+    expect(time).toBeLessThan(8);
   });
 });
 

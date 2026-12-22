@@ -18,8 +18,8 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2.5vh;
-  padding: 2vh 2vw;
+  gap: 2vh;
+  padding: 2vh 2vw 0;
   background: #000;
   cursor: pointer;
   transition: opacity 0.4s;
@@ -52,6 +52,16 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   color: var(--yellow);
   text-shadow: 0 4px 0 var(--orange), 0 0 24px #000;
   animation: blink 1.1s steps(1) infinite;
+}
+#scroller {
+  position: relative;
+  flex: none;
+  /* Reaches the screen edges, past the padding. */
+  width: 100vw;
+  height: clamp(66px, 13vh, 132px);
+  background: rgb(0 0 0 / 0.72);
+  border-block: 3px solid var(--cyan);
+  image-rendering: pixelated;
 }
 @keyframes blink { 60% { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { #splash p { animation: none; } }
