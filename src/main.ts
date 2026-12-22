@@ -1,7 +1,8 @@
+import "@fontsource/orbitron/latin-700.css";
+import "@fontsource/orbitron/latin-900.css";
 import "./style.css";
 import { Game } from "./game";
 import type { Difficulty } from "./sim/computerPilot";
-import { writeCredits } from "./view/credits";
 import { loadSettings, saveSettings } from "./settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -27,7 +28,6 @@ const game = new Game(
 
 /** Title picture first, as on the old arcade machines; any key opens the menu. */
 const splash = $("splash");
-writeCredits($<HTMLCanvasElement>("credits"));
 function closeSplash(e: Event): void {
   if (e instanceof KeyboardEvent && e.repeat) return;
   // This key press belongs to the title picture alone.
