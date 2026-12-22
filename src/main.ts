@@ -24,6 +24,22 @@ const game = new Game(
   toggleSound,
 );
 
+/** Title picture first, as on the old arcade machines; any key opens the menu. */
+const splash = $("splash");
+function closeSplash(e: Event): void {
+  if (e instanceof KeyboardEvent && e.repeat) return;
+  // This key press belongs to the title picture alone.
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  removeEventListener("keydown", closeSplash, true);
+  removeEventListener("pointerdown", closeSplash, true);
+  menu.hidden = false;
+  splash.classList.add("leaving");
+  setTimeout(() => splash.remove(), 450);
+}
+addEventListener("keydown", closeSplash, true);
+addEventListener("pointerdown", closeSplash, true);
+
 function setFlying(flying: boolean): void {
   game.flying = flying;
   game.input.reset();

@@ -10,6 +10,52 @@
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
 #view canvas { display: block; }
 
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5vh;
+  padding: 2vh 2vw;
+  background: #000;
+  cursor: pointer;
+  transition: opacity 0.4s;
+}
+/* The picture itself, blurred, fills the sides of wide screens. */
+#splash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/textures/cover.jpg") center / cover;
+  filter: blur(40px) brightness(0.35);
+}
+#splash.leaving { opacity: 0; pointer-events: none; }
+#splash img {
+  position: relative;
+  min-height: 0;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  flex: 0 1 auto;
+  object-fit: contain;
+  border: 4px solid #fff;
+  border-radius: 10px;
+}
+#splash p {
+  position: relative;
+  flex: none;
+  margin: 0;
+  font: 900 clamp(26px, 5.5vh, 60px)/1 var(--display);
+  color: var(--yellow);
+  text-shadow: 0 4px 0 var(--orange), 0 0 24px #000;
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink { 60% { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #splash p { animation: none; } }
+
 #menu {
   position: fixed;
   inset: 0;
