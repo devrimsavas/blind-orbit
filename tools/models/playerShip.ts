@@ -2,7 +2,7 @@ import { Matrix4, type BufferGeometry } from "three";
 import { block, PartBuilder } from "./geometry";
 import { loft, mirrored, plate, tube, type PlatePoint, type Section } from "./shipParts";
 
-// Measured from public/images/player_ship.jpeg, in drawing pixels.
+// Measured from art/player_ship.jpeg, in drawing pixels.
 const PIXEL = 0.035;
 const TILE = 560;
 const HULL = 0xf2f6fc;

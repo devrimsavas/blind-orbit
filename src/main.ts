@@ -67,6 +67,8 @@ if (navigator.xr) {
   void navigator.xr.isSessionSupported("immersive-vr").then((supported) => {
     vrButton.hidden = !supported;
     $("vr-controls").hidden = !supported;
+  }).catch(() => {
+    // Embedded in a page that does not allow VR: play on the screen.
   });
 }
 let vrTimer = 0;

@@ -2,7 +2,7 @@ import { Matrix4, type BufferGeometry } from "three";
 import { block, PartBuilder } from "./geometry";
 import { loft, mirrored, plate, tube, type PlatePoint, type Section } from "./shipParts";
 
-// Measured from public/images/enemy_ship.jpeg, in drawing pixels.
+// Measured from art/enemy_ship.jpeg, in drawing pixels.
 // X is to the right wing, Y up, Z towards the engines.
 const PIXEL = 0.0377;
 const GRAPHITE = 0x59616c;
