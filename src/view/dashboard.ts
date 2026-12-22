@@ -47,7 +47,7 @@ export function buildScreens(instruments: Instruments): Screens {
     mesh.position.set(x, y, z);
     group.add(mesh);
   };
-  place(new Mesh(new CircleGeometry(0.149, 40), show(instruments.nav.texture)), 0, NAV_Y, 0.02);
+  place(new Mesh(new CircleGeometry(0.149, 96), show(instruments.nav.texture)), 0, NAV_Y, 0.02);
   const gauge = new PlaneGeometry(GAUGE_WIDTH, GAUGE_HEIGHT);
   place(new Mesh(gauge, show(instruments.shield.texture)), -GAUGE_X, GAUGE_Y, 0.02);
   place(new Mesh(gauge, show(instruments.energy.texture)), GAUGE_X, GAUGE_Y, 0.02);
@@ -60,7 +60,7 @@ export function buildScreens(instruments: Instruments): Screens {
     depthWrite: false,
     blending: AdditiveBlending,
   });
-  place(new Mesh(new CircleGeometry(0.149, 40), glass), 0, NAV_Y, 0.026);
+  place(new Mesh(new CircleGeometry(0.149, 96), glass), 0, NAV_Y, 0.026);
   place(new Mesh(gauge, glass), -GAUGE_X, GAUGE_Y, 0.026);
   place(new Mesh(gauge, glass), GAUGE_X, GAUGE_Y, 0.026);
 

@@ -9,7 +9,7 @@ import {
   Vector3,
 } from "three";
 import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
-import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ModelPart } from "../../src/view/modelFile";
 import { bakeOcclusion } from "./occlusion";
 import { metalness } from "./palette";
@@ -95,13 +95,17 @@ export class PartBuilder {
   /** Applied to every part added while it is set. */
   readonly frame = new Matrix4();
 
-  /** `tile` is how many metres one repeat of the panel texture covers. */
-  add(geometry: BufferGeometry, color: number, matrix = new Matrix4(), tile = 0.55): void {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  /**
+   * `tile` is how many metres one repeat of the panel texture covers.
+   * `round` parts are shaded as true curves instead of flat facets.
+   */
+  add(geometry: BufferGeometry, color: number, matrix = new Matrix4(), tile = 0.55, round = false): void {
+    let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     for (const name of Object.keys(g.attributes)) {
       if (name !== "position") g.deleteAttribute(name);
     }
     g.computeVertexNormals();
+    if (round) g = toCreasedNormals(g, 0.4);
     projectUv(g, tile, this.solid.length * 0.377);
 
     const c = new Color(color);
@@ -127,8 +131,8 @@ export class PartBuilder {
     this.glowing.push(g.applyMatrix4(new Matrix4().multiplyMatrices(this.frame, matrix)));
   }
 
-  at(geometry: BufferGeometry, center: Point, color: number, tile?: number): void {
-    this.add(geometry, color, new Matrix4().makeTranslation(...center), tile);
+  at(geometry: BufferGeometry, center: Point, color: number, tile?: number, round?: boolean): void {
+    this.add(geometry, color, new Matrix4().makeTranslation(...center), tile, round);
   }
 
   /**

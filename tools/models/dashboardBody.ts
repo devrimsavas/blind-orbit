@@ -20,21 +20,39 @@ import {
 import { block, chamferedRect, mirror, type PartBuilder, type Point, slab } from "./geometry";
 import { DARK, RUBBER, STEEL, WHITE } from "./palette";
 
-/** Upper right part of the outline, from the centre hump to the lower corner. */
+/** The centre of the dashboard is a half circle around the radar. */
+const ARCH_RADIUS = 0.205;
+const SHOULDER_Y = 0.175;
+const ARCH_START = Math.asin((SHOULDER_Y - NAV_Y) / ARCH_RADIUS);
+const ARCH_STEPS = 48;
+/** Steps of full circles; fine enough to look round from the pilot's seat. */
+const ROUND = 96;
+
+/** Points on a circle around the radar, from right to left over the top. */
+function arch(radius: number, start = ARCH_START): [number, number][] {
+  return Array.from({ length: ARCH_STEPS + 1 }, (_, i) => {
+    const angle = start + (Math.PI - 2 * start) * (i / ARCH_STEPS);
+    return [radius * Math.cos(angle), NAV_Y + radius * Math.sin(angle)];
+  });
+}
+
+/** A curved bar that follows the arch. */
+function archBar(inner: number, outer: number, start: number): Shape {
+  return new Shape([...arch(outer, start), ...arch(inner, start).reverse()].map(([x, y]) => new Vector2(x, y)));
+}
+
+/** Upper right part of the outline, from the foot of the arch to the lower corner. */
 const OUTLINE: [number, number][] = [
-  [0.18, 0.255],
-  [0.25, 0.175],
+  [ARCH_RADIUS * Math.cos(ARCH_START), SHOULDER_Y],
   [0.49, 0.175],
   [0.65, 0.03],
   [0.65, -0.36],
 ];
 
 function outlineShape(): Shape {
-  const s = new Shape();
-  s.moveTo(-OUTLINE[0][0], OUTLINE[0][1]);
-  for (const [x, y] of OUTLINE) s.lineTo(x, y);
-  for (const [x, y] of [...OUTLINE].reverse()) s.lineTo(-x, y);
-  return s;
+  const right = OUTLINE.slice(1);
+  const left = right.map(([x, y]): [number, number] => [-x, y]);
+  return new Shape([...right.reverse(), ...arch(ARCH_RADIUS), ...left].map(([x, y]) => new Vector2(x, y)));
 }
 
 /** A rectangular frame with a rectangular opening. */
@@ -59,7 +77,8 @@ export function buildDashboardBody(b: PartBuilder): void {
     const lip = m.clone().multiply(new Matrix4().makeTranslation(0, -0.004, 0.103));
     b.add(block(Math.hypot(dx, dy) + 0.004, 0.018, 0.014, 0.004), RUBBER, lip);
   };
-  hood([-OUTLINE[0][0], OUTLINE[0][1], 0], [OUTLINE[0][0], OUTLINE[0][1], 0]);
+  b.at(slab(archBar(ARCH_RADIUS - 0.015, ARCH_RADIUS + 0.015, ARCH_START - 0.05), 0.2, 0.008), [0, 0, -0.03], WHITE, 0.6, true);
+  b.at(slab(archBar(ARCH_RADIUS - 0.013, ARCH_RADIUS + 0.005, ARCH_START - 0.02), 0.014, 0.004), [0, 0, 0.073], RUBBER, 0.55, true);
   for (let i = 0; i < OUTLINE.length - 1; i++) {
     const p: Point = [...OUTLINE[i], 0];
     const q: Point = [...OUTLINE[i + 1], 0];
@@ -68,22 +87,26 @@ export function buildDashboardBody(b: PartBuilder): void {
   }
 
   // Centre plate with the stepped round bezel.
-  b.at(slab(chamferedRect(0.4, 0.36, 0.05), 0.02, 0.005), [0, NAV_Y, 0.006], DARK, 0.6);
+  b.at(new CylinderGeometry(0.2, 0.204, 0.02, ROUND).rotateX(Math.PI / 2), [0, NAV_Y, 0.006], DARK, 0.6, true);
+  // From the outside in: this order makes the faces look at the pilot.
   const profile = [
-    [0.147, 0.0],
-    [0.149, 0.026],
+    [0.192, 0.0],
+    [0.188, 0.021],
+    [0.182, 0.024],
+    [0.178, 0.034],
     [0.156, 0.034],
-    [0.166, 0.034],
-    [0.171, 0.022],
-    [0.181, 0.019],
-    [0.187, 0.0],
+    [0.149, 0.026],
+    [0.147, 0.0],
   ].map(([r, y]) => new Vector2(r, y));
-  b.at(new LatheGeometry(profile, 16).rotateX(Math.PI / 2), [0, NAV_Y, 0.014], WHITE, 0.5);
-  for (const [x, y] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+  b.at(new LatheGeometry(profile, ROUND).rotateX(Math.PI / 2), [0, NAV_Y, 0.014], WHITE, 0.5, true);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4;
     b.at(
-      new CylinderGeometry(0.008, 0.008, 0.008, 6).rotateX(Math.PI / 2),
-      [x * 0.167, NAV_Y + y * 0.148, 0.019],
+      new CylinderGeometry(0.0055, 0.0055, 0.006, 16).rotateX(Math.PI / 2),
+      [0.167 * Math.cos(angle), NAV_Y + 0.167 * Math.sin(angle), 0.049],
       STEEL,
+      0.55,
+      true,
     );
   }
 
