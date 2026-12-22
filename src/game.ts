@@ -18,10 +18,10 @@ import {
 } from "three";
 import { Sound } from "./audio/sound";
 import { DesktopInput } from "./input/desktop";
-import { readVrCommand, seatPilot, vibrate, wantsRecenter, wantsSoundToggle } from "./input/vr";
+import { COMFORT, readVrCommand, seatPilot, vibrate, wantsRecenter, wantsSoundToggle } from "./input/vr";
 import type { Settings } from "./settings";
 import { leadPoint } from "./sim/aim";
-import { neutralCommand, type ShipCommand } from "./sim/command";
+import { isUsed, mergeCommands, neutralCommand, type ShipCommand } from "./sim/command";
 import { ComputerPilot } from "./sim/computerPilot";
 import {
   CLOAK_COST,
@@ -125,6 +125,7 @@ export class Game {
   private sinceInstruments = Infinity;
   private needsSeating = true;
   private vrReady = false;
+  private handsInUse = true;
 
   constructor(
     private readonly container: HTMLElement,
@@ -320,7 +321,7 @@ export class Game {
     const command = paused
       ? neutralCommand()
       : session
-        ? readVrCommand(session, this.settings)
+        ? this.readBothInVr(session)
         : this.input.read();
 
     if (session && !paused && wantsSoundToggle(session)) this.onToggleSound();
@@ -350,13 +351,14 @@ export class Game {
     this.lavaLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
 
     if (this.cockpit) this.cockpit.visible = !outside;
-    this.cockpit?.update(dt, command, this.keyStates(command), session !== null, this.time);
+    this.cockpit?.update(dt, command, this.keyStates(command), session !== null && this.handsInUse, this.time);
     this.muzzleLight.intensity *= Math.exp(-dt * 18);
     if (outside) {
       this.hud.hideMarkers();
     } else {
       this.localVelocity.copy(ship.velocity).applyQuaternion(this.toShip);
-      this.hud.update(dt, session ? null : this.input.stick, this.localVelocity, this.findTarget());
+      const mouseSteers = !session || document.pointerLockElement !== null;
+      this.hud.update(dt, mouseSteers ? this.input.stick : null, this.localVelocity, this.findTarget());
     }
     const showNotice = this.flying && this.time < this.notice.until;
     this.hud.message(showNotice ? this.notice.title : "", showNotice ? this.notice.subtitle : "");
@@ -377,6 +379,16 @@ export class Game {
       this.camera.position.set(jitter(), jitter(), SEAT_BACK);
       this.camera.rotation.set(jitter(), this.glance, 0, "YXZ");
     }
+  }
+
+  /** In VR the controllers and the PC's keyboard and mouse all work. */
+  private readBothInVr(session: XRSession): ShipCommand {
+    const hands = readVrCommand(session, this.settings);
+    const desk = this.input.readInVr(COMFORT);
+    // The cockpit keys show the labels of whatever was used last.
+    if (isUsed(hands)) this.handsInUse = true;
+    else if (isUsed(desk)) this.handsInUse = false;
+    return mergeCommands(hands, desk);
   }
 
   /** Moves the world around the eye, which stays at the origin. */

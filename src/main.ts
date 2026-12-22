@@ -27,6 +27,7 @@ const game = new Game(
 function setFlying(flying: boolean): void {
   game.flying = flying;
   game.input.reset();
+  game.input.active = flying;
   menu.hidden = flying;
   if (flying) {
     game.sound.start();
@@ -57,6 +58,8 @@ $("restart").addEventListener("click", () => {
   void lockMouse();
 });
 document.addEventListener("pointerlockchange", () => {
+  // Leaving the mouse must not leave the ship turning.
+  if (!document.pointerLockElement) game.input.stick.center();
   if (!game.renderer.xr.isPresenting) setFlying(document.pointerLockElement !== null);
 });
 
@@ -103,6 +106,7 @@ vrButton.addEventListener("click", async () => {
     session.addEventListener("end", () => {
       clearInterval(vrTimer);
       $("vr-status").hidden = true;
+      if (document.pointerLockElement) document.exitPointerLock();
       setFlying(false);
     });
     problems.length = 0;
@@ -119,6 +123,7 @@ vrButton.addEventListener("click", async () => {
     message.textContent = `Could not start VR. ${describe(error)}`;
   }
 });
+$("vr-mouse").addEventListener("click", () => void lockMouse());
 $("vr-exit").addEventListener("click", () => void game.renderer.xr.getSession()?.end());
 
 const sensitivity = $<HTMLInputElement>("sensitivity");

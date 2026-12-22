@@ -3,7 +3,7 @@ import type { Settings } from "../settings";
 import { shapeAxis } from "./virtualStick";
 
 /** Slower turning in the headset: the most effective cure for motion sickness. */
-const COMFORT = 0.65;
+export const COMFORT = 0.65;
 const STICK_DEAD_ZONE = 0.15;
 
 // xr-standard button order.

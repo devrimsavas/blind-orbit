@@ -97,6 +97,7 @@ section {
   background: #000a24;
 }
 #vr-status h2 { font-size: 44px; text-align: center; }
+#vr-status p { margin: 0; font: 700 26px/1.4 system-ui, sans-serif; color: var(--cyan); text-align: center; }
 #vr-lines { margin: 0; font: 700 26px/1.6 system-ui, sans-serif; white-space: pre-wrap; }
 h2 { margin: 0 0 10px; font: 900 26px var(--display); color: var(--cyan); }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 20px; margin: 0; }

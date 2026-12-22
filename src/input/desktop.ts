@@ -9,13 +9,15 @@ export class DesktopInput {
   private shieldUntil = 0;
   private energyUntil = 0;
   readonly stick = new VirtualStick();
+  /** While flying, keys must not scroll the page or press its buttons. */
+  active = false;
   private readonly keys = new Set<string>();
   /** Keys that went down since the last read. */
   private readonly pressed = new Set<string>();
 
   constructor(private readonly settings: Settings) {
     addEventListener("keydown", (e) => {
-      if (document.pointerLockElement && (e.code === "Space" || e.code.startsWith("Arrow"))) {
+      if (this.active && (e.code === "Space" || e.code.startsWith("Arrow"))) {
         e.preventDefault();
       }
       if (!e.repeat) this.pressed.add(e.code);
@@ -77,6 +79,19 @@ export class DesktopInput {
     cmd.toggleCloak = this.pressed.has("KeyQ");
     cmd.hyperspace = this.pressed.has("KeyE");
     this.pressed.clear();
+    return cmd;
+  }
+
+  /**
+   * Keyboard and mouse beside a VR headset. The head already looks around, so
+   * the arrow keys steer instead. Turns are gentler, as with the controllers.
+   */
+  readInVr(comfort: number): ShipCommand {
+    const cmd = this.read();
+    cmd.yaw = Math.max(-1, Math.min(1, cmd.yaw + this.glance)) * comfort;
+    const lift = this.axis("ArrowUp", "ArrowDown") * (this.settings.invertPitch ? -1 : 1);
+    cmd.pitch = Math.max(-1, Math.min(1, cmd.pitch + lift)) * comfort;
+    cmd.roll *= comfort;
     return cmd;
   }
 

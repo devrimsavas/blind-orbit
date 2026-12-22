@@ -41,3 +41,26 @@ export function neutralCommand(): ShipCommand {
     hyperspace: false,
   };
 }
+
+const add = (a: number, b: number) => Math.max(-1, Math.min(1, a + b));
+
+/** Two input devices flying one ship together. */
+export function mergeCommands(a: ShipCommand, b: ShipCommand): ShipCommand {
+  return {
+    pitch: add(a.pitch, b.pitch),
+    yaw: add(a.yaw, b.yaw),
+    roll: add(a.roll, b.roll),
+    throttle: Math.max(a.throttle, b.throttle),
+    brake: Math.max(a.brake, b.brake),
+    phaser: a.phaser || b.phaser,
+    torpedo: a.torpedo || b.torpedo,
+    toShield: a.toShield || b.toShield,
+    toEnergy: a.toEnergy || b.toEnergy,
+    toggleLock: a.toggleLock || b.toggleLock,
+    toggleCloak: a.toggleCloak || b.toggleCloak,
+    hyperspace: a.hyperspace || b.hyperspace,
+  };
+}
+
+/** True when the pilot is touching any control of this device. */
+export const isUsed = (cmd: ShipCommand): boolean => Object.values(cmd).some(Boolean);
