@@ -39,11 +39,12 @@ import { Cockpit } from "./view/cockpit";
 import type { KeyState, PanelState } from "./view/dashboard";
 import { Dust } from "./view/dust";
 import { Effects } from "./view/effects";
-import { EnemyShip } from "./view/enemyShip";
 import { Hud, type TargetInfo } from "./view/hud";
 import { Instruments } from "./view/instruments";
 import { decodeModel } from "./view/modelFile";
+import { OutsideView, type OutsideEvent } from "./view/outsideView";
 import { Planet } from "./view/planet";
+import { HUNTER_LOOK, NEEDLE_LOOK, ShipView, type ShipLook } from "./view/shipView";
 import { createSky } from "./view/sky";
 
 /**
@@ -57,6 +58,7 @@ const LENS_SHIFT = 0.062;
 const GLANCE_ANGLE = 1.25;
 const { DEG2RAD, RAD2DEG } = MathUtils;
 const INSTRUMENT_INTERVAL = 1 / 20;
+const STILL = new Vector3();
 const ROUNDS_TO_WIN = 3;
 const ROUND_PAUSE = 4.5;
 /** Torpedoes closer than this set off the alarm. */
@@ -86,7 +88,11 @@ export class Game {
   private cockpit?: Cockpit;
   private readonly hud = new Hud();
   private readonly effects = new Effects();
-  private enemyShip?: EnemyShip;
+  private enemyShip?: ShipView;
+  private playerShip?: ShipView;
+  private readonly outside = new OutsideView();
+  /** Where the pilot's eyes are: normally in the cockpit, sometimes outside. */
+  private readonly eye = { position: new Vector3(), inverse: new Quaternion() };
   private pilot: ComputerPilot;
   private phase: Phase = "fight";
   private phaseTime = 0;
@@ -148,10 +154,16 @@ export class Game {
       this.cockpit = new Cockpit(this.instruments, decodeModel(data as ArrayBuffer), panels);
       this.rig.add(this.cockpit);
     });
-    new FileLoader(manager).setResponseType("arraybuffer").load(`${base}models/enemy.bin`, (data) => {
-      this.enemyShip = new EnemyShip(decodeModel(data as ArrayBuffer), panels);
-      this.world.add(this.enemyShip);
-    });
+    const loadShip = (name: string, look: ShipLook, use: (ship: ShipView) => void) =>
+      new FileLoader(manager)
+        .setResponseType("arraybuffer")
+        .load(`${base}models/${name}.bin`, (data) => {
+          const ship = new ShipView(decodeModel(data as ArrayBuffer), panels, look);
+          this.world.add(ship);
+          use(ship);
+        });
+    loadShip("enemy", HUNTER_LOOK, (ship) => (this.enemyShip = ship));
+    loadShip("player", NEEDLE_LOOK, (ship) => (this.playerShip = ship));
     this.world.add(this.effects);
 
     // Cool light through the canopy, plus the glow of the screens from below.
@@ -187,6 +199,7 @@ export class Game {
   private startRound(): void {
     this.duel.reset();
     this.effects.reset();
+    this.outside.reset();
     this.pilot = new ComputerPilot(this.settings.difficulty, ENEMY);
     this.phase = "fight";
     this.phaseTime = 0;
@@ -256,23 +269,32 @@ export class Game {
       this.placeWorld();
       for (const event of events) this.handle(event);
       this.advanceMatch(dt, command);
+      this.outside.update(dt, ship, session !== null, (event) => this.handleOutside(event));
     }
     this.placeWorld();
     this.updateSound(command, paused);
 
-    this.dust.update(ship.position, ship.velocity);
+    const outside = this.outside.active;
+    const eye = this.eye.position;
+    this.dust.update(eye, outside && this.outside.mode === "death" ? STILL : ship.velocity);
     this.planet.update(this.time);
     this.effects.update(paused ? 0 : dt, this.time, this.duel.torpedoes);
-    this.enemyShip?.update(dt, this.time, this.duel.fighters[ENEMY], ship.position);
+    this.enemyShip?.update(dt, this.time, this.duel.fighters[ENEMY], eye);
+    this.updatePlayerShip(dt);
 
-    const distance = ship.position.length();
-    this.lavaLight.position.copy(ship.position).negate().normalize();
+    const distance = eye.length();
+    this.lavaLight.position.copy(eye).negate().normalize();
     this.lavaLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
 
+    if (this.cockpit) this.cockpit.visible = !outside;
     this.cockpit?.update(dt, command, this.keyStates(command), session !== null, this.time);
     this.muzzleLight.intensity *= Math.exp(-dt * 18);
-    this.localVelocity.copy(ship.velocity).applyQuaternion(this.toShip);
-    this.hud.update(dt, session ? null : this.input.stick, this.localVelocity, this.findTarget());
+    if (outside) {
+      this.hud.hideMarkers();
+    } else {
+      this.localVelocity.copy(ship.velocity).applyQuaternion(this.toShip);
+      this.hud.update(dt, session ? null : this.input.stick, this.localVelocity, this.findTarget());
+    }
     const showNotice = this.flying && this.time < this.notice.until;
     this.hud.message(showNotice ? this.notice.title : "", showNotice ? this.notice.subtitle : "");
 
@@ -285,7 +307,7 @@ export class Game {
     // In VR the headset owns the camera: no glancing and no shaking there.
     this.hud.position.z = session ? 0 : SEAT_BACK;
     if (!session) {
-      const target = paused ? 0 : -this.input.glance * GLANCE_ANGLE;
+      const target = paused || outside ? 0 : -this.input.glance * GLANCE_ANGLE;
       this.glance += (target - this.glance) * (1 - Math.exp(-dt * 11));
       this.shake *= Math.exp(-dt * 6);
       const jitter = () => (Math.random() - 0.5) * this.shake * 0.05;
@@ -294,20 +316,47 @@ export class Game {
     }
   }
 
+  /** Moves the world around the eye, which stays at the origin. */
   private placeWorld(): void {
     const ship = this.duel.fighters[PLAYER];
-    this.world.position.copy(ship.position).negate();
-    this.rig.quaternion.copy(ship.orientation);
     this.toShip.copy(ship.orientation).invert();
+    const { position, orientation } = this.outside.active ? this.outside : ship;
+    this.eye.position.copy(position);
+    this.eye.inverse.copy(orientation).invert();
+    this.world.position.copy(position).negate();
+    this.rig.quaternion.copy(orientation);
   }
 
   /** A world position as the pilot's ears hear it: relative to the turned head. */
   private heard(position: Vector3): Vector3 {
-    this.toHead.copy(this.camera.quaternion).invert().multiply(this.toShip);
-    return position
-      .clone()
-      .sub(this.duel.fighters[PLAYER].position)
-      .applyQuaternion(this.toHead);
+    this.toHead.copy(this.camera.quaternion).invert().multiply(this.eye.inverse);
+    return position.clone().sub(this.eye.position).applyQuaternion(this.toHead);
+  }
+
+  /** The pilot's own ship is only drawn when seen from outside. */
+  private updatePlayerShip(dt: number): void {
+    const view = this.playerShip;
+    if (!view) return;
+    const { active, ship } = this.outside;
+    if (!active || !ship.visible) {
+      view.visible = false;
+      return;
+    }
+    const player = this.duel.fighters[PLAYER];
+    view.update(dt, this.time, { ...player, ...ship, alive: true, cloaked: false }, this.eye.position);
+  }
+
+  private handleOutside(event: OutsideEvent): void {
+    const { position } = this.outside.ship;
+    if (event === "burning") {
+      const at = new Vector3().randomDirection().multiplyScalar(6 * Math.random()).add(position);
+      this.effects.explosion(at, 0.45, Math.random() < 0.5 ? 0xff5a00 : 0xffc400);
+      this.sound.explosion(0.15, this.heard(at));
+    } else {
+      this.effects.explosion(position, 2.2, 0xff6a00);
+      this.effects.explosion(position, 1.3, 0x19c8ff);
+      this.sound.explosion(3, this.heard(position));
+    }
   }
 
   private updateSound(command: ShipCommand, paused: boolean): void {
@@ -439,15 +488,14 @@ export class Game {
         if (event.side === PLAYER) this.sound.refused();
         break;
       case "destroyed":
-        this.sound.explosion(2.5, this.heard(event.position));
         if (event.side === PLAYER) {
-          // Seen from inside: fire just beyond the windscreen, not all around the eye.
-          const ahead = new Vector3(0, 6, -70).applyQuaternion(player.orientation);
-          this.effects.explosion(ahead.add(player.position), 1.6, 0xff5a00);
           this.cockpit?.flash(0xff3000, 0.9);
           this.shake = 3;
+          this.sound.impact(1);
+          this.outside.start("death", player);
         } else {
           this.effects.explosion(event.position, 4);
+          this.sound.explosion(2.5, this.heard(event.position));
         }
         break;
     }
@@ -475,13 +523,14 @@ export class Game {
       const tally = `YOU ${this.score[0]} : ${this.score[1]} HUNTER`;
       if (matchOver) {
         this.announce(won ? "YOU WIN!" : "HUNTER WINS", `${tally}   FIRE TO PLAY AGAIN`, Infinity);
+        if (won) this.outside.start("victory", player);
       } else {
         this.announce(won ? "HUNTER DESTROYED" : "SHIP DESTROYED", tally, ROUND_PAUSE);
       }
       this.sound.result(won);
     } else if (this.phase === "roundOver") {
       if (this.phaseTime > ROUND_PAUSE) this.startRound();
-    } else if (this.phaseTime > 1.5 && (command.phaser || command.torpedo)) {
+    } else if (this.phaseTime > 2.5 && (command.phaser || command.torpedo)) {
       this.startMatch();
     }
   }

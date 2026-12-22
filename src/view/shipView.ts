@@ -18,30 +18,59 @@ import type { Fighter } from "../sim/duel";
 import type { Model } from "./modelFile";
 import { glowTexture } from "./textures";
 
-const ENGINE_X = 4.07;
-const ENGINE_Z = 12.6;
+export interface ShipLook {
+  /** Lamps and engine rings. */
+  light: number;
+  flame: number;
+  halo: number;
+  shield: number;
+  /** Where the flames leave the hull. */
+  engines: Vector3[];
+  engineRadius: number;
+}
 
-export class EnemyShip extends Group {
+export const HUNTER_LOOK: ShipLook = {
+  light: 0xffd21c,
+  flame: 0xffb400,
+  halo: 0xffb000,
+  shield: 0xffc81e,
+  engines: [new Vector3(-4.07, 0.1, 12.4), new Vector3(4.07, 0.1, 12.4)],
+  engineRadius: 1.1,
+};
+
+export const NEEDLE_LOOK: ShipLook = {
+  light: 0x19f0ff,
+  flame: 0x12b8ff,
+  halo: 0x19d8ff,
+  shield: 0x19f0ff,
+  engines: [new Vector3(0, 0.24, 13.3)],
+  engineRadius: 1.5,
+};
+
+/** A ship seen from outside: hull, engine fire, shield and cloak. */
+export class ShipView extends Group {
   private readonly hull: MeshPhongMaterial;
   private readonly lines: LineSegments;
   private readonly ink = new LineBasicMaterial({ color: 0x05070a, transparent: true });
-  private readonly glow = new MeshBasicMaterial({ color: 0xffd21c, transparent: true });
+  private readonly glow: MeshBasicMaterial;
   private readonly flames: Mesh[] = [];
-  private readonly flameMaterial = new MeshBasicMaterial({
-    color: 0xffb400,
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-  });
+  private readonly flameMaterial: MeshBasicMaterial;
   private readonly halo: SpriteMaterial;
   private readonly shield: Mesh<SphereGeometry, MeshBasicMaterial>;
   /** 1 fully visible, 0 fully cloaked. */
   private visibility = 1;
   private thrust = 0;
 
-  constructor(model: Model, panels: Texture) {
+  constructor({ hull }: Model, panels: Texture, look: ShipLook) {
     super();
-    const { surface, edges, glow } = model.hull;
+    const { surface, edges, glow } = hull;
+    this.glow = new MeshBasicMaterial({ color: look.light, transparent: true });
+    this.flameMaterial = new MeshBasicMaterial({
+      color: look.flame,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    });
     this.hull = new MeshPhongMaterial({
       map: panels,
       vertexColors: true,
@@ -57,26 +86,27 @@ export class EnemyShip extends Group {
 
     this.halo = new SpriteMaterial({
       map: glowTexture(),
-      color: 0xffb000,
+      color: look.halo,
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
     });
-    const cone = new ConeGeometry(1.1, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-    for (const x of [-ENGINE_X, ENGINE_X]) {
+    const cone = new ConeGeometry(look.engineRadius, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    for (const engine of look.engines) {
       const flame = new Mesh(cone, this.flameMaterial);
-      flame.position.set(x, 0.1, ENGINE_Z - 0.2);
+      flame.position.copy(engine);
       this.flames.push(flame);
       const halo = new Sprite(this.halo);
-      halo.position.set(x, 0.1, ENGINE_Z + 0.4);
-      halo.scale.setScalar(9);
+      halo.position.copy(engine);
+      halo.position.z += 0.6;
+      halo.scale.setScalar(8 * look.engineRadius);
       this.add(flame, halo);
     }
 
     this.shield = new Mesh(
       new SphereGeometry(HIT_RADIUS, 24, 16),
       new MeshBasicMaterial({
-        color: 0xffc81e,
+        color: look.shield,
         transparent: true,
         opacity: 0,
         depthWrite: false,

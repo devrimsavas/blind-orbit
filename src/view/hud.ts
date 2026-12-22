@@ -15,6 +15,8 @@ const DISTANCE = 12;
 /** Beyond this angle the target counts as outside the windscreen. */
 const VIEW_ANGLE = 0.52;
 const ARROW_RADIUS = 3.7;
+const BANNER_INSIDE = 2.5;
+const BANNER_OUTSIDE = 4.1;
 const FONT = "'Arial Black', Impact, system-ui, sans-serif";
 const CENTER = new Vector3();
 
@@ -104,7 +106,7 @@ export class Hud extends Group {
     this.arrow.add(head);
     bar(this.arrow, yellow, -0.42, 0, 0.42, 0.2);
 
-    this.banner.mesh.position.set(0, 2.5, -DISTANCE);
+    this.banner.mesh.position.set(0, BANNER_INSIDE, -DISTANCE);
     this.banner.mesh.visible = false;
     this.add(reticle, this.aim, this.drift, this.bracket, this.lead, this.arrow, this.banner.mesh);
   }
@@ -143,12 +145,23 @@ export class Hud extends Group {
     texture.needsUpdate = true;
   }
 
+  /** Outside the cockpit only the big messages remain. */
+  hideMarkers(): void {
+    // Higher up, so the ship stays in clear view.
+    this.banner.mesh.position.y = BANNER_OUTSIDE;
+    for (const child of this.children) {
+      if (child !== this.banner.mesh) child.visible = false;
+    }
+  }
+
   update(
     dt: number,
     cursor: { x: number; y: number } | null,
     localVelocity: Vector3,
     target: TargetInfo | null,
   ): void {
+    this.reticle.visible = true;
+    this.banner.mesh.position.y = BANNER_INSIDE;
     this.kick *= Math.exp(-dt * 16);
     this.reticle.scale.setScalar(1 + this.kick);
     this.hitLevel *= Math.exp(-dt * 9);
