@@ -1,8 +1,9 @@
 import {
-  type BufferGeometry,
+  BufferGeometry,
   CanvasTexture,
   CircleGeometry,
   DoubleSide,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -11,6 +12,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from "three";
+import { HIT_RADIUS, PHASER_RANGE } from "../sim/constants";
 
 const DISTANCE = 12;
 /** Beyond this angle the target counts as outside the windscreen. */
@@ -20,6 +22,14 @@ const BANNER_INSIDE = 2.5;
 const BANNER_OUTSIDE = 4.1;
 const FONT = "'Arial Black', Impact, system-ui, sans-serif";
 const CENTER = new Vector3();
+/** The green of aircraft head-up displays, and the amber they warn with. */
+const GREEN = 0x2bff5e;
+const AMBER = 0xffb000;
+/** Windscreen radius within which the mouse moves the stick cursor. */
+const STICK_RANGE = 2.6;
+const CURSOR_RADIUS = 0.17;
+/** The line to the cursor starts here, clear of the gun symbol. */
+const LINE_START = 0.58;
 
 export interface TargetInfo {
   /** Direction to the target in the ship frame. */
@@ -27,13 +37,22 @@ export interface TargetInfo {
   /** Where to aim a torpedo, in the ship frame. */
   lead: Vector3;
   distance: number;
+  /** False while the planet is in the way. */
+  inSight: boolean;
 }
 
 const flat = (color: number) =>
-  new MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide });
+  new MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+  });
 
 /** Dark edge behind the markers: keeps them readable in front of bright planets. */
-const OUTLINE = 0.035;
+const OUTLINE = 0.045;
 const dark = new MeshBasicMaterial({
   color: 0x00060c,
   transparent: true,
@@ -42,13 +61,62 @@ const dark = new MeshBasicMaterial({
   side: DoubleSide,
 });
 
-function outlined(shape: BufferGeometry, edge: BufferGeometry, material: MeshBasicMaterial): Mesh {
+function outlined(shape: BufferGeometry, edge: BufferGeometry, material: MeshBasicMaterial, shadow = dark): Mesh {
   const mesh = new Mesh(shape, material);
-  const behind = new Mesh(edge, dark);
+  const behind = new Mesh(edge, shadow);
   // Drawn before every marker, so no outline ever covers a neighbour.
   behind.renderOrder = -0.5;
   mesh.add(behind);
   return mesh;
+}
+
+/** A line of even thickness through the given points, with clean corners. */
+function strip(points: [number, number][], width: number): BufferGeometry {
+  const sides: number[] = [];
+  const faces: number[] = [];
+  points.forEach(([x, y], i) => {
+    const [ax, ay] = points[Math.max(0, i - 1)];
+    const [bx, by] = points[Math.min(points.length - 1, i + 1)];
+    const before = Math.atan2(y - ay, x - ax);
+    const after = Math.atan2(by - y, bx - x);
+    const from = i === 0 ? after : before;
+    const to = i === points.length - 1 ? before : after;
+    const normal = (from + to) / 2 + Math.PI / 2;
+    const half = width / 2 / Math.cos((to - from) / 2);
+    const dx = Math.cos(normal) * half;
+    const dy = Math.sin(normal) * half;
+    sides.push(x + dx, y + dy, 0, x - dx, y - dy, 0);
+    if (i > 0) faces.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i, 2 * i - 1, 2 * i + 1);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(sides, 3));
+  g.setIndex(faces);
+  return g;
+}
+
+/** Four arcs of a circle that can fade; `turn` rotates the gaps between them. */
+function arcs(radius: number, width: number, length: number, turn: number, material: MeshBasicMaterial) {
+  const group = new Group();
+  const shadow = dark.clone();
+  const fade = (opacity: number) => {
+    group.visible = opacity > 0.02;
+    material.opacity = opacity;
+    shadow.opacity = opacity * dark.opacity;
+  };
+  for (let i = 0; i < 4; i++) {
+    const middle = turn + (i * Math.PI) / 2;
+    const ring = (extra: number) =>
+      new RingGeometry(
+        radius - width / 2 - extra,
+        radius + width / 2 + extra,
+        24,
+        1,
+        middle - length / 2 - extra / radius,
+        length + (2 * extra) / radius,
+      );
+    group.add(outlined(ring(0), ring(OUTLINE), material, shadow));
+  }
+  return { group, fade };
 }
 
 /** Everything projected onto the windscreen, in the ship frame. */
@@ -58,9 +126,21 @@ export class Hud extends Group {
   private readonly hitMaterial = flat(0xffffff);
   private hitLevel = 0;
   private kick = 0;
+  /** Colour of the whole gun sight: green, or amber when a shot would hit. */
+  private readonly sight = flat(GREEN);
+  /** Closes around the gun symbol when it is time to fire. */
+  private readonly clamp = arcs(0.62, 0.08, 0.95, Math.PI / 4, flat(AMBER));
+  private closed = 0;
+  /** The enemy itself is in the gun symbol, not just the point to lead it. */
+  private centered = false;
+  /** Where the mouse holds the stick: limit, line and cursor. */
   private readonly aim = new Group();
+  private readonly stickRim = arcs(STICK_RANGE, 0.045, 0.6, 0, flat(GREEN));
+  private readonly stickLine = new Group();
+  private readonly cursor = new Group();
   private readonly drift = new Group();
   private readonly bracket = new Group();
+  private readonly corners = new Group();
   private readonly lead = new Group();
   private readonly arrow = new Group();
   private readonly label = textPlane(256, 80, 1.6);
@@ -70,7 +150,6 @@ export class Hud extends Group {
 
   constructor() {
     super();
-    const cyan = flat(0x19f0ff);
     const white = flat(0xffffff);
     const yellow = flat(0xffd500);
     const bar = (parent: Group, material: MeshBasicMaterial, x: number, y: number, w: number, h: number) => {
@@ -80,12 +159,15 @@ export class Hud extends Group {
       parent.add(mesh);
     };
 
+    // Gun symbol as in a fighter: a flat W whose middle tip is the aiming point.
     const reticle = this.reticle;
-    for (const s of [-1, 1]) {
-      bar(reticle, cyan, s * 0.42, 0, 0.34, 0.075);
-      bar(reticle, cyan, 0, s * 0.42, 0.075, 0.34);
-    }
-    bar(reticle, cyan, 0, 0, 0.1, 0.1);
+    const w: [number, number][] = [
+      [-0.5, 0], [-0.24, 0], [-0.12, -0.15], [0, 0], [0.12, -0.15], [0.24, 0], [0.5, 0],
+    ];
+    const wide: [number, number][] = [[-0.5 - OUTLINE, 0], ...w.slice(1, -1), [0.5 + OUTLINE, 0]];
+    reticle.add(outlined(strip(w, 0.075), strip(wide, 0.075 + 2 * OUTLINE), this.sight));
+    bar(reticle, this.sight, 0, 0.36, 0.075, 0.2);
+    reticle.add(this.clamp.group);
     reticle.position.z = -DISTANCE;
 
     // Hit confirmation: four diagonal strokes around the reticle.
@@ -100,8 +182,17 @@ export class Hud extends Group {
     this.hitMark.position.z = -DISTANCE;
     this.add(this.hitMark);
 
-    // Virtual stick: a solid diamond.
-    this.aim.add(outlined(new CircleGeometry(0.17, 4), new CircleGeometry(0.17 + 1.6 * OUTLINE, 4), white));
+    // Virtual stick: a cursor tied to the gun symbol, inside the circle it cannot leave.
+    bar(this.stickLine, this.sight, 0.5, 0, 1, 0.055);
+    this.cursor.add(
+      outlined(
+        new RingGeometry(CURSOR_RADIUS - 0.065, CURSOR_RADIUS, 32),
+        new RingGeometry(CURSOR_RADIUS - 0.065 - OUTLINE, CURSOR_RADIUS + OUTLINE, 32),
+        this.sight,
+      ),
+    );
+    this.aim.add(this.stickRim.group, this.stickLine, this.cursor);
+    this.aim.position.z = -DISTANCE;
 
     // Drift marker: a ring with three wings, so shape alone tells the two apart.
     this.drift.add(
@@ -118,12 +209,12 @@ export class Hud extends Group {
     // Target: four yellow corners.
     for (const x of [-1, 1]) {
       for (const y of [-1, 1]) {
-        bar(this.bracket, yellow, x * 0.48, y * 0.62, 0.36, 0.085);
-        bar(this.bracket, yellow, x * 0.62, y * 0.48, 0.085, 0.36);
+        bar(this.corners, yellow, x * 0.48, y * 0.62, 0.36, 0.085);
+        bar(this.corners, yellow, x * 0.62, y * 0.48, 0.085, 0.36);
       }
     }
     this.label.mesh.position.set(0, -1.0, 0);
-    this.bracket.add(this.label.mesh);
+    this.bracket.add(this.corners, this.label.mesh);
 
     // Lead: put the reticle in this circle and fire a torpedo.
     this.lead.add(
@@ -203,7 +294,8 @@ export class Hud extends Group {
     this.hitMaterial.opacity = Math.min(1, this.hitLevel);
 
     this.aim.visible = cursor !== null;
-    if (cursor) this.aim.position.set(cursor.x * 2.6, cursor.y * 2.6, -DISTANCE);
+    const ready = this.showReady(dt, target);
+    if (cursor) this.showStick(cursor.x, cursor.y, ready);
 
     // Shows where the ship is really going, as opposed to where the nose points.
     const speed = localVelocity.length();
@@ -244,7 +336,41 @@ export class Hud extends Group {
       this.arrow.rotation.z = direction;
     }
     const lead = target.lead;
-    if (Math.atan2(Math.hypot(lead.x, lead.y), -lead.z) < VIEW_ANGLE) this.place(this.lead, lead);
+    if (Math.atan2(Math.hypot(lead.x, lead.y), -lead.z) < VIEW_ANGLE && !ready) this.place(this.lead, lead);
+  }
+
+  private showStick(x: number, y: number, ready: boolean): void {
+    const push = Math.hypot(x, y);
+    const reach = push * STICK_RANGE;
+    // Near the centre it would only cover the gun symbol, or the enemy in it.
+    this.cursor.visible = reach > (ready ? 0.95 : 0.3);
+    this.cursor.position.set(x * STICK_RANGE, y * STICK_RANGE, 0);
+    // The limit appears only when the pilot gets near it.
+    this.stickRim.fade(0.8 * Math.min(1, Math.max(0, (push - 0.35) / 0.5)));
+    const length = reach - CURSOR_RADIUS - LINE_START;
+    this.stickLine.visible = this.cursor.visible && length > 0.05;
+    if (!this.stickLine.visible) return;
+    const angle = Math.atan2(y, x);
+    this.stickLine.rotation.z = angle;
+    this.stickLine.position.set(Math.cos(angle) * LINE_START, Math.sin(angle) * LINE_START, 0);
+    this.stickLine.scale.x = length;
+  }
+
+  /** Amber and four closing arcs: a shot fired now would hit. */
+  private showReady(dt: number, target: TargetInfo | null): boolean {
+    const inGuns = ({ x, y, z }: Vector3) => z < 0 && Math.hypot(x, y) < HIT_RADIUS;
+    this.centered = target !== null && target.inSight && inGuns(target.position);
+    const ready =
+      target !== null &&
+      target.inSight &&
+      ((this.centered && target.distance < PHASER_RANGE) || inGuns(target.lead));
+    this.closed += ((ready ? 1 : 0) - this.closed) * (1 - Math.exp(-dt * 18));
+    this.sight.color.set(ready ? AMBER : GREEN);
+    this.clamp.group.scale.setScalar(1.7 - 0.7 * this.closed);
+    this.clamp.fade(this.closed);
+    // The arcs take the place of the corners and the lead circle.
+    this.corners.visible = !(ready && this.centered);
+    return ready;
   }
 
   private place(marker: Group, direction: Vector3): void {

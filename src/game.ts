@@ -22,6 +22,7 @@ import { Sound } from "./audio/sound";
 import { DesktopInput } from "./input/desktop";
 import { COMFORT, readVrCommand, seatPilot, vibrate, wantsRecenter, wantsSoundToggle } from "./input/vr";
 import type { Settings } from "./settings";
+import { planetBetween } from "./sim/arena";
 import { leadPoint } from "./sim/aim";
 import { isUsed, mergeCommands, neutralCommand, type ShipCommand } from "./sim/command";
 import { ComputerPilot } from "./sim/computerPilot";
@@ -119,7 +120,7 @@ export class Game {
   private phaseTime = 0;
   /** A short-lived message on the windscreen. */
   private notice = { title: "", subtitle: "", until: 0 };
-  private readonly target: TargetInfo = { position: new Vector3(), lead: new Vector3(), distance: 0 };
+  private readonly target: TargetInfo = { position: new Vector3(), lead: new Vector3(), distance: 0, inSight: true };
   private readonly toHead = new Quaternion();
   private readonly cockpitMatrix = new Matrix4();
   private readonly dust = new Dust();
@@ -557,6 +558,7 @@ export class Game {
     lead.sub(player.position).applyQuaternion(this.toShip);
     position.copy(enemy.position).sub(player.position);
     this.target.distance = position.length();
+    this.target.inSight = !planetBetween(player.position, enemy.position);
     position.applyQuaternion(this.toShip);
     return this.target;
   }
