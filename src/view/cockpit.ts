@@ -10,7 +10,7 @@ import {
   type Texture,
 } from "three";
 import type { ShipCommand } from "../sim/command";
-import { glowMaterial, hullMaterial, inkMaterial } from "./cockpitMaterials";
+import { glowMaterial, hullMaterial, inkMaterial, type Surroundings } from "./cockpitMaterials";
 import { buildScreens, type PanelState, type Screens } from "./dashboard";
 import type { Instruments } from "./instruments";
 import type { Model, ModelPart } from "./modelFile";
@@ -22,9 +22,9 @@ export class Cockpit extends Group {
   private readonly flashMaterial: MeshBasicMaterial;
   private flashLevel = 0;
 
-  constructor(instruments: Instruments, model: Model, panels: Texture) {
+  constructor(instruments: Instruments, model: Model, panels: Texture, around: Surroundings) {
     super();
-    const hull = hullMaterial(panels);
+    const hull = hullMaterial(panels, around);
     this.add(createPart(model.shell, hull), createPart(model.nose, hull));
     this.stick.add(createPart(model.stick, hull));
     this.stick.position.set(0, -0.915, -0.575);

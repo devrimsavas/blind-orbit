@@ -12,6 +12,7 @@ import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ModelPart } from "../../src/view/modelFile";
 import { bakeOcclusion } from "./occlusion";
+import { metalness } from "./palette";
 
 export type Point = [number, number, number];
 
@@ -108,6 +109,11 @@ export class PartBuilder {
     for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
     g.setAttribute("color", new Float32BufferAttribute(colors, 3));
 
+    // Travels as a second UV set: the only extra attribute tessellation keeps.
+    const metal = new Float32Array((colors.length / 3) * 2);
+    for (let i = 0; i < metal.length; i += 2) metal[i] = metalness(color);
+    g.setAttribute("uv1", new Float32BufferAttribute(metal, 2));
+
     const place = new Matrix4().multiplyMatrices(this.frame, matrix);
     this.edges.push(new EdgesGeometry(g, 30).applyMatrix4(place));
     this.solid.push(g.applyMatrix4(place));
@@ -136,6 +142,10 @@ export class PartBuilder {
       surface = new TessellateModifier(bake.maxEdge, 5).modify(surface);
       bakeOcclusion(surface, bake.reach);
     }
+    const pairs = surface.getAttribute("uv1");
+    const metal = Float32Array.from({ length: pairs.count }, (_, i) => pairs.getX(i));
+    surface.deleteAttribute("uv1");
+    if (metal.some((m) => m > 0)) surface.setAttribute("metal", new Float32BufferAttribute(metal, 1));
     return {
       surface: mergeVertices(surface, 1e-5),
       edges: mergeGeometries(this.edges),

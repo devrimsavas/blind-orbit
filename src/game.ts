@@ -6,6 +6,7 @@ import {
   HemisphereLight,
   LoadingManager,
   MathUtils,
+  Matrix4,
   PointLight,
   PerspectiveCamera,
   Quaternion,
@@ -37,6 +38,7 @@ import { Duel, ENEMY, PLAYER, type DuelEvent } from "./sim/duel";
 import { createBoundary } from "./view/boundary";
 import { Cockpit } from "./view/cockpit";
 import type { KeyState, PanelState } from "./view/dashboard";
+import { Surroundings } from "./view/cockpitMaterials";
 import { Dust } from "./view/dust";
 import { Effects } from "./view/effects";
 import { Hud, type TargetInfo } from "./view/hud";
@@ -109,11 +111,13 @@ export class Game {
   private notice = { title: "", subtitle: "", until: 0 };
   private readonly target: TargetInfo = { position: new Vector3(), lead: new Vector3(), distance: 0 };
   private readonly toHead = new Quaternion();
+  private readonly cockpitMatrix = new Matrix4();
   private readonly dust = new Dust();
   private readonly planet: Planet;
   /** Lights up the cockpit with every shot. */
   private readonly muzzleLight = new PointLight(0x35d8ff, 0, 7, 1.2);
   private readonly nextMuzzle: [number, number] = [0, 0];
+  private readonly around: Surroundings;
   private readonly lavaLight = new DirectionalLight(0xff6a1a, 0);
 
   private readonly localVelocity = new Vector3();
@@ -150,13 +154,15 @@ export class Game {
       return texture;
     };
     const base = import.meta.env.BASE_URL;
+    const sky = load(`${base}textures/sky.jpg`);
+    this.around = new Surroundings(sky);
     this.planet = new Planet(load(`${base}textures/planet.jpg`));
     this.world.add(this.planet, createBoundary());
 
     const panels = load(`${base}textures/panels.jpg`);
     panels.wrapS = panels.wrapT = RepeatWrapping;
     new FileLoader(manager).setResponseType("arraybuffer").load(`${base}models/cockpit.bin`, (data) => {
-      this.cockpit = new Cockpit(this.instruments, decodeModel(data as ArrayBuffer), panels);
+      this.cockpit = new Cockpit(this.instruments, decodeModel(data as ArrayBuffer), panels, this.around);
       this.rig.add(this.cockpit);
     });
     const loadShip = (name: string, look: ShipLook, use: (ship: ShipView) => void) =>
@@ -181,7 +187,7 @@ export class Game {
 
     this.scene.background = new Color(0x000000);
     this.scene.add(
-      createSky(load(`${base}textures/sky.jpg`)),
+      createSky(sky),
       this.world,
       this.dust,
       this.rig,
@@ -349,6 +355,9 @@ export class Game {
     const distance = eye.length();
     this.lavaLight.position.copy(eye).negate().normalize();
     this.lavaLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
+    this.around.planetDirection.value.copy(this.lavaLight.position);
+    this.around.planetSize.value = Math.sqrt(Math.max(0, 1 - (PLANET_RADIUS / distance) ** 2));
+    this.around.toCockpit.value.setFromMatrix4(this.cockpitMatrix.makeRotationFromQuaternion(this.eye.inverse));
 
     if (this.cockpit) this.cockpit.visible = !outside;
     this.cockpit?.update(dt, command, this.keyStates(command), session !== null && this.handsInUse, this.time);
