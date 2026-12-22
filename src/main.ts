@@ -1,5 +1,5 @@
 import "./style.css";
-import { Game, VR_PAGE } from "./game";
+import { Game } from "./game";
 import type { Difficulty } from "./sim/computerPilot";
 import { loadSettings, saveSettings } from "./settings";
 
@@ -90,20 +90,12 @@ function watchVr(): void {
 
 const problems: string[] = [];
 const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : String(error));
-game.renderer.domElement.addEventListener("webglcontextlost", () => {
-  problems.push("Problem: the graphics context was lost");
-});
 addEventListener("error", (e) => problems.length < 5 && problems.push(`Problem: ${e.message}`));
 
-/** Browsers inside a headset draw right there and need no special page. */
+/** Browsers inside a headset draw right there and need no special context. */
 const STANDALONE_HEADSET = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
-if (VR_PAGE) $("vr-back").hidden = false;
 
 vrButton.addEventListener("click", async () => {
-  if (!VR_PAGE && !STANDALONE_HEADSET) {
-    location.search = "?vr";
-    return;
-  }
   message.textContent = "STARTING VR...";
   let session: XRSession | undefined;
   try {
@@ -114,6 +106,10 @@ vrButton.addEventListener("click", async () => {
       setFlying(false);
     });
     problems.length = 0;
+    if (!STANDALONE_HEADSET) game.prepareForPcHeadset();
+    game.renderer.domElement.addEventListener("webglcontextlost", () => {
+      problems.push("Problem: the graphics context was lost");
+    });
     await game.renderer.xr.setSession(session);
     message.textContent = "";
     setFlying(true);

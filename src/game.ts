@@ -70,28 +70,6 @@ const ENEMY_MUZZLES = [new Vector3(-12.5, -2.4, -2.4), new Vector3(12.5, -2.4, -
 
 type Phase = "fight" | "roundOver" | "matchOver";
 
-/**
- * PC headsets (SteamVR, Quest Link) need a drawing context made for VR from the
- * start: converting it later can lose it. But asking for one wakes the VR
- * software and can stall the browser, so the normal game must never do that.
- * Hence a page of its own, opened by the ENTER VR button.
- */
-export const VR_PAGE = new URLSearchParams(location.search).has("vr");
-
-function createRenderer(): WebGLRenderer {
-  if (!VR_PAGE) return new WebGLRenderer({ antialias: true });
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("webgl2", {
-    xrCompatible: true,
-    antialias: true,
-    alpha: true,
-    depth: true,
-    stencil: false,
-  } as WebGLContextAttributes);
-  // Without a context of our own, Three.js reports the problem itself.
-  return new WebGLRenderer({ canvas, context: context ?? undefined, antialias: true });
-}
-
 export interface VrStatus {
   /** Frames the headset asked for since the start of the session. */
   frames: number;
@@ -104,7 +82,8 @@ export class Game {
   readonly duel = new Duel();
   readonly sound = new Sound();
   readonly input: DesktopInput;
-  readonly renderer: WebGLRenderer;
+  /** Replaced once by a VR-ready one when a PC headset is used. */
+  renderer!: WebGLRenderer;
   flying = false;
   /** Rounds won by the player and by the computer. */
   readonly score: [number, number] = [0, 0];
@@ -145,25 +124,16 @@ export class Game {
   private shake = 0;
   private sinceInstruments = Infinity;
   private needsSeating = true;
+  private vrReady = false;
 
   constructor(
-    container: HTMLElement,
+    private readonly container: HTMLElement,
     private readonly settings: Settings,
     onReady: () => void,
     onError: () => void,
     private readonly onToggleSound: () => void,
   ) {
-    this.renderer = createRenderer();
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.xr.enabled = true;
-    // The pilot sits: the head starts at the origin, wherever the floor is.
-    this.renderer.xr.setReferenceSpaceType("local");
-    this.renderer.xr.addEventListener("sessionstart", () => {
-      this.needsSeating = true;
-      Object.assign(this.vrStatus, { frames: 0, tracked: false, visibility: "" });
-    });
-    this.renderer.xr.addEventListener("sessionend", () => this.resize());
-    container.append(this.renderer.domElement);
+    this.useRenderer(new WebGLRenderer({ antialias: true }));
 
     this.pilot = new ComputerPilot(settings.difficulty, ENEMY);
     this.input = new DesktopInput(settings);
@@ -221,7 +191,58 @@ export class Game {
     this.startMatch();
     addEventListener("resize", () => this.resize());
     this.resize();
+    this.run();
+  }
+
+  private useRenderer(renderer: WebGLRenderer): void {
+    this.renderer = renderer;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.xr.enabled = true;
+    // The pilot sits: the head starts at the origin, wherever the floor is.
+    renderer.xr.setReferenceSpaceType("local");
+    renderer.xr.addEventListener("sessionstart", () => {
+      this.needsSeating = true;
+      Object.assign(this.vrStatus, { frames: 0, tracked: false, visibility: "" });
+    });
+    renderer.xr.addEventListener("sessionend", () => this.resize());
+    this.container.append(renderer.domElement);
+  }
+
+  private run(): void {
     this.renderer.setAnimationLoop((now, xrFrame) => this.frame(now, xrFrame));
+  }
+
+  /**
+   * PC headsets (SteamVR, Quest Link) want the steps in a strict order: first
+   * the VR session, then a drawing context made for VR. Converting the normal
+   * context, or asking for a VR one without a session, can freeze the browser.
+   * So call this with the session already running, before handing it over.
+   */
+  prepareForPcHeadset(): void {
+    if (this.vrReady) return;
+    this.vrReady = true;
+    const old = this.renderer;
+    old.setAnimationLoop(null);
+    old.domElement.remove();
+    old.dispose();
+    old.forceContextLoss();
+
+    // Three.js prefers projection layers where they exist; the plain layer is
+    // the path that works with every PC runtime.
+    if (typeof XRWebGLBinding !== "undefined") {
+      Reflect.deleteProperty(XRWebGLBinding.prototype, "createProjectionLayer");
+    }
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2", {
+      xrCompatible: true,
+      antialias: true,
+      alpha: true,
+      depth: true,
+      stencil: false,
+    } as WebGLContextAttributes);
+    this.useRenderer(new WebGLRenderer({ canvas, context: context ?? undefined, antialias: true }));
+    this.resize();
+    this.run();
   }
 
   /** Begins a new match with the difficulty chosen in the menu. */
