@@ -18,7 +18,7 @@ import {
 } from "three";
 import { Sound } from "./audio/sound";
 import { DesktopInput } from "./input/desktop";
-import { readVrCommand, seatPilot, vibrate, wantsRecenter } from "./input/vr";
+import { readVrCommand, seatPilot, vibrate, wantsRecenter, wantsSoundToggle } from "./input/vr";
 import type { Settings } from "./settings";
 import { leadPoint } from "./sim/aim";
 import { neutralCommand, type ShipCommand } from "./sim/command";
@@ -115,6 +115,7 @@ export class Game {
     private readonly settings: Settings,
     onReady: () => void,
     onError: () => void,
+    private readonly onToggleSound: () => void,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -126,7 +127,7 @@ export class Game {
 
     this.pilot = new ComputerPilot(settings.difficulty, ENEMY);
     this.input = new DesktopInput(settings);
-    this.sound.muted = settings.muted;
+    this.sound.setVolume(settings.volume, settings.muted);
 
     // Counts the textures and the cockpit model alike.
     const manager = new LoadingManager(onReady, undefined, onError);
@@ -193,6 +194,16 @@ export class Game {
     this.announce(`ROUND ${this.score[0] + this.score[1] + 1}`, "FIND THE HUNTER", 2.6);
   }
 
+  /** Applies the sound settings; shows the change if a fight is on. */
+  soundChanged(): void {
+    const { volume, muted } = this.settings;
+    this.sound.setVolume(volume, muted);
+    // Never cover the result of a round.
+    if (this.flying && this.phase === "fight") {
+      this.announce(muted ? "SOUND OFF" : "SOUND ON", "", 1.2);
+    }
+  }
+
   private announce(title: string, subtitle: string, seconds: number): void {
     this.notice = { title, subtitle, until: this.time + seconds };
   }
@@ -235,6 +246,8 @@ export class Game {
       : session
         ? readVrCommand(session, this.settings)
         : this.input.read();
+
+    if (session && !paused && wantsSoundToggle(session)) this.onToggleSound();
 
     this.time += dt;
     const ship = this.duel.fighters[PLAYER];

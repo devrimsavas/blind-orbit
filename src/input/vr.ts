@@ -49,6 +49,16 @@ export function readVrCommand(session: XRSession, settings: Settings): ShipComma
   return cmd;
 }
 
+/** The Y button switches the sound on and off. */
+export function wantsSoundToggle(session: XRSession): boolean {
+  for (const source of session.inputSources) {
+    if (source.handedness === "left" && source.gamepad) {
+      return justPressed("Y", source.gamepad.buttons[UPPER]?.pressed ?? false);
+    }
+  }
+  return false;
+}
+
 /** A short buzz in one controller. */
 export function vibrate(session: XRSession, hand: XRHandedness, strength: number): void {
   for (const source of session.inputSources) {

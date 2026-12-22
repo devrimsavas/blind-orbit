@@ -57,6 +57,20 @@ button {
   cursor: pointer;
 }
 button.second { background: var(--cyan); box-shadow: 0 6px 0 var(--blue); }
+#sound {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 26px;
+  font-size: 24px;
+  background: var(--cyan);
+  box-shadow: 0 6px 0 var(--blue);
+}
+#sound svg { width: 46px; height: 38px; }
+#sound path:not([fill]) { fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; }
+#sound[aria-pressed="true"] .cross, #sound[aria-pressed="false"] .waves { display: none; }
+#sound[aria-pressed="false"] { color: #fff; background: #39424f; box-shadow: 0 6px 0 #141a22; }
+#sound[aria-pressed="false"]:is(:hover, :focus-visible) { color: #000; }
 button:hover, button:focus-visible { background: #fff; outline: none; }
 button:active { transform: translateY(5px); box-shadow: none; }
 button:disabled { opacity: 0.55; cursor: default; }

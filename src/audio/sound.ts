@@ -1,5 +1,7 @@
 import type { Vector3 } from "three";
 
+const LOUDEST = 0.75;
+
 /** Synthesised sound. The enemy is heard from where it really is: vital in a blind fight. */
 export class Sound {
   private ctx?: BaseAudioContext;
@@ -11,7 +13,7 @@ export class Sound {
   private noise?: AudioBuffer;
   private enemy?: { panner: PannerNode; gain: GainNode; filter: BiquadFilterNode };
   private nextAlarm = 0;
-  private isMuted = false;
+  private level = LOUDEST;
 
   constructor(private readonly createContext: () => BaseAudioContext = () => new AudioContext()) {}
 
@@ -24,7 +26,7 @@ export class Sound {
     const ctx = this.createContext();
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.isMuted ? 0 : 0.6;
+    this.master.gain.value = this.level;
     // Glues the layers together and keeps a busy fight from clipping.
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -16;
@@ -88,9 +90,10 @@ export class Sound {
     if (this.ctx instanceof AudioContext) void this.ctx.suspend();
   }
 
-  set muted(value: boolean) {
-    this.isMuted = value;
-    if (this.ctx) this.master!.gain.setTargetAtTime(value ? 0 : 0.6, this.ctx.currentTime, 0.03);
+  /** `volume` is 0 .. 1. */
+  setVolume(volume: number, muted: boolean): void {
+    this.level = muted ? 0 : volume * LOUDEST;
+    if (this.ctx) this.master!.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.03);
   }
 
   engine(throttle: number): void {

@@ -21,6 +21,7 @@ const game = new Game(
   () => {
     message.textContent = "Some files did not load. Please refresh the page.";
   },
+  toggleSound,
 );
 
 function setFlying(flying: boolean): void {
@@ -79,19 +80,46 @@ vrButton.addEventListener("click", async () => {
 
 const sensitivity = $<HTMLInputElement>("sensitivity");
 const invert = $<HTMLInputElement>("invert");
-const mute = $<HTMLInputElement>("mute");
+const volume = $<HTMLInputElement>("volume");
+const soundButton = $<HTMLButtonElement>("sound");
 sensitivity.value = String(settings.mouseSensitivity);
 invert.checked = settings.invertPitch;
-mute.checked = settings.muted;
+volume.value = String(settings.volume);
+showSound();
 
 function applySettings(): void {
   settings.mouseSensitivity = Number(sensitivity.value);
   settings.invertPitch = invert.checked;
-  settings.muted = mute.checked;
-  game.sound.muted = settings.muted;
   saveSettings(settings);
 }
-for (const control of [sensitivity, invert, mute]) control.addEventListener("input", applySettings);
+for (const control of [sensitivity, invert]) control.addEventListener("input", applySettings);
+
+function showSound(): void {
+  soundButton.setAttribute("aria-pressed", String(!settings.muted));
+  $("sound-label").textContent = settings.muted ? "SOUND OFF" : "SOUND ON";
+}
+
+function soundChanged(): void {
+  saveSettings(settings);
+  showSound();
+  game.soundChanged();
+}
+
+function toggleSound(): void {
+  settings.muted = !settings.muted;
+  // Switching on with the slider at zero would change nothing.
+  if (!settings.muted && settings.volume === 0) {
+    settings.volume = 0.8;
+    volume.value = "0.8";
+  }
+  soundChanged();
+}
+soundButton.addEventListener("click", toggleSound);
+volume.addEventListener("input", () => {
+  settings.volume = Number(volume.value);
+  settings.muted = settings.volume === 0;
+  soundChanged();
+});
 
 const levels = document.querySelectorAll<HTMLButtonElement>("#levels button");
 function showLevel(): void {
@@ -111,10 +139,7 @@ for (const button of levels) {
 showLevel();
 
 addEventListener("keydown", (e) => {
-  if (e.code === "KeyM" && game.flying) {
-    mute.checked = !mute.checked;
-    applySettings();
-  }
+  if (e.code === "KeyM" && !e.repeat) toggleSound();
 });
 
 if (import.meta.env.DEV) Object.assign(window, { game });
