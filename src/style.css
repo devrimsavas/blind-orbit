@@ -85,6 +85,19 @@ section {
   border-radius: 12px;
   background: rgb(0 18 56 / 0.92);
 }
+#vr-status {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  color: #fff;
+  background: #000a24;
+}
+#vr-status h2 { font-size: 44px; text-align: center; }
+#vr-lines { margin: 0; font: 700 26px/1.6 system-ui, sans-serif; white-space: pre-wrap; }
 h2 { margin: 0 0 10px; font: 900 26px var(--display); color: var(--cyan); }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 20px; margin: 0; }
 dt { color: var(--yellow); }

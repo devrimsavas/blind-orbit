@@ -70,7 +70,34 @@ const ENEMY_MUZZLES = [new Vector3(-12.5, -2.4, -2.4), new Vector3(12.5, -2.4, -
 
 type Phase = "fight" | "roundOver" | "matchOver";
 
+/**
+ * The drawing context must be made for VR from the start. Left alone, Three.js
+ * converts it when VR begins, and on PC headsets (SteamVR, Quest Link) that can
+ * lose the whole context: black screen on the PC, endless loading in the headset.
+ */
+function createRenderer(): WebGLRenderer {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("webgl2", {
+    xrCompatible: true,
+    antialias: true,
+    alpha: true,
+    depth: true,
+    stencil: false,
+    powerPreference: "high-performance",
+  } as WebGLContextAttributes);
+  // Without a context of our own, Three.js reports the problem itself.
+  return new WebGLRenderer({ canvas, context: context ?? undefined, antialias: true });
+}
+
+export interface VrStatus {
+  /** Frames the headset asked for since the start of the session. */
+  frames: number;
+  tracked: boolean;
+  visibility: string;
+}
+
 export class Game {
+  readonly vrStatus: VrStatus = { frames: 0, tracked: false, visibility: "" };
   readonly duel = new Duel();
   readonly sound = new Sound();
   readonly input: DesktopInput;
@@ -123,12 +150,15 @@ export class Game {
     onError: () => void,
     private readonly onToggleSound: () => void,
   ) {
-    this.renderer = new WebGLRenderer({ antialias: true });
+    this.renderer = createRenderer();
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.xr.enabled = true;
     // The pilot sits: the head starts at the origin, wherever the floor is.
     this.renderer.xr.setReferenceSpaceType("local");
-    this.renderer.xr.addEventListener("sessionstart", () => (this.needsSeating = true));
+    this.renderer.xr.addEventListener("sessionstart", () => {
+      this.needsSeating = true;
+      Object.assign(this.vrStatus, { frames: 0, tracked: false, visibility: "" });
+    });
     container.append(this.renderer.domElement);
 
     this.pilot = new ComputerPilot(settings.difficulty, ENEMY);
@@ -235,7 +265,13 @@ export class Game {
     // Cap long gaps (hidden tab) so the ship never jumps.
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    if (xrFrame) this.seat(xrFrame);
+    if (xrFrame) {
+      this.seat(xrFrame);
+      const base = this.renderer.xr.getReferenceSpace();
+      this.vrStatus.frames++;
+      this.vrStatus.tracked = base !== null && xrFrame.getViewerPose(base) !== undefined;
+      this.vrStatus.visibility = xrFrame.session.visibilityState;
+    }
     this.update(Math.max(0, dt));
     this.renderer.render(this.scene, this.camera);
   }

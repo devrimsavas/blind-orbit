@@ -66,17 +66,56 @@ if (navigator.xr) {
     $("vr-controls").hidden = !supported;
   });
 }
+let vrTimer = 0;
+
+/** While the picture is in the headset, the PC shows how VR is doing. */
+function watchVr(): void {
+  const panel = $("vr-status");
+  const lines = $("vr-lines");
+  panel.hidden = false;
+  let before = 0;
+  const show = () => {
+    const { frames, tracked, visibility } = game.vrStatus;
+    lines.textContent = [
+      `Frames per second: ${frames - before}`,
+      `Headset tracking: ${tracked ? "yes" : "no"}`,
+      `Headset picture: ${visibility || "waiting"}`,
+      ...problems,
+    ].join("\n");
+    before = frames;
+  };
+  show();
+  vrTimer = window.setInterval(show, 1000);
+}
+
+const problems: string[] = [];
+const describe = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+game.renderer.domElement.addEventListener("webglcontextlost", () => {
+  problems.push("Problem: the graphics context was lost");
+});
+addEventListener("error", (e) => problems.length < 5 && problems.push(`Problem: ${e.message}`));
+
 vrButton.addEventListener("click", async () => {
-  message.textContent = "";
+  message.textContent = "STARTING VR...";
+  let session: XRSession | undefined;
   try {
-    const session = await navigator.xr!.requestSession("immersive-vr");
-    session.addEventListener("end", () => setFlying(false));
+    session = await navigator.xr!.requestSession("immersive-vr");
+    session.addEventListener("end", () => {
+      clearInterval(vrTimer);
+      $("vr-status").hidden = true;
+      setFlying(false);
+    });
+    problems.length = 0;
     await game.renderer.xr.setSession(session);
+    message.textContent = "";
     setFlying(true);
-  } catch {
-    message.textContent = "Could not start VR on this device.";
+    watchVr();
+  } catch (error) {
+    await session?.end().catch(() => undefined);
+    message.textContent = `Could not start VR. ${describe(error)}`;
   }
 });
+$("vr-exit").addEventListener("click", () => void game.renderer.xr.getSession()?.end());
 
 const sensitivity = $<HTMLInputElement>("sensitivity");
 const invert = $<HTMLInputElement>("invert");
