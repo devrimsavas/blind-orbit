@@ -1,0 +1,53 @@
+import { neutralCommand, type ShipCommand } from "../sim/command";
+import type { Settings } from "../settings";
+import { shapeAxis } from "./virtualStick";
+
+/** Slower turning in the headset: the most effective cure for motion sickness. */
+const COMFORT = 0.65;
+const STICK_DEAD_ZONE = 0.15;
+
+/** Reads Quest-style controllers (xr-standard mapping: thumbstick on axes 2 and 3). */
+export function readVrCommand(session: XRSession, settings: Settings): ShipCommand {
+  const cmd = neutralCommand();
+  for (const source of session.inputSources) {
+    const axes = source.gamepad?.axes;
+    if (!axes || axes.length < 4) continue;
+    const stick = shapeAxis(axes[2], -axes[3], STICK_DEAD_ZONE);
+    if (source.handedness === "right") {
+      cmd.yaw = stick.x * COMFORT;
+      cmd.pitch = stick.y * COMFORT * (settings.invertPitch ? -1 : 1);
+    } else if (source.handedness === "left") {
+      cmd.roll = stick.x * COMFORT;
+      cmd.throttle = Math.max(0, stick.y);
+      cmd.brake = Math.max(0, -stick.y);
+    }
+  }
+  return cmd;
+}
+
+/** Pressing the right thumbstick asks to be put back into the pilot seat. */
+export function wantsRecenter(session: XRSession): boolean {
+  for (const source of session.inputSources) {
+    if (source.handedness === "right" && source.gamepad?.buttons[3]?.pressed) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns a reference space whose origin is the pilot's current head position,
+ * facing where the pilot looks now. Only the heading counts, not the head tilt.
+ * Null while the headset has no tracking yet.
+ */
+export function seatPilot(frame: XRFrame, base: XRReferenceSpace): XRReferenceSpace | null {
+  const pose = frame.getViewerPose(base);
+  if (!pose) return null;
+  const { position, orientation: q } = pose.transform;
+  // Heading of the view direction (-Z) in the horizontal plane.
+  const heading = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+  return base.getOffsetReferenceSpace(
+    new XRRigidTransform(
+      { x: position.x, y: position.y, z: position.z },
+      { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) },
+    ),
+  );
+}

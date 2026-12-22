@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blind Orbit</title>
+  </head>
+  <body>
+    <div id="view"></div>
+    <main id="menu">
+      <h1>BLIND <span>ORBIT</span></h1>
+      <p class="tag">FLIGHT TEST</p>
+      <div class="actions">
+        <button id="fly" disabled>LOADING</button>
+        <button id="vr" hidden>ENTER VR</button>
+        <button id="restart" class="second" hidden>RESTART</button>
+      </div>
+      <p id="message" role="status"></p>
+      <div class="panels">
+        <section>
+          <h2>CONTROLS</h2>
+          <dl>
+            <dt>MOUSE</dt><dd>Steer</dd>
+            <dt>W</dt><dd>Thrust</dd>
+            <dt>S</dt><dd>Brake</dd>
+            <dt>A / D</dt><dd>Roll</dd>
+            <dt>&larr; / &rarr;</dt><dd>Look left / right</dd>
+            <dt>C</dt><dd>Center the stick</dd>
+            <dt>ESC</dt><dd>Pause</dd>
+          </dl>
+        </section>
+        <section id="vr-controls" hidden>
+          <h2>VR CONTROLS</h2>
+          <dl>
+            <dt>RIGHT STICK</dt><dd>Steer</dd>
+            <dt>LEFT UP</dt><dd>Thrust</dd>
+            <dt>LEFT DOWN</dt><dd>Brake</dd>
+            <dt>LEFT SIDEWAYS</dt><dd>Roll</dd>
+            <dt>PRESS RIGHT</dt><dd>Recenter</dd>
+          </dl>
+        </section>
+        <section>
+          <h2>SETTINGS</h2>
+          <label class="slider">Mouse sensitivity
+            <input id="sensitivity" type="range" min="0.3" max="2" step="0.05" />
+          </label>
+          <label><input id="invert" type="checkbox" /> Invert up / down</label>
+          <label><input id="mute" type="checkbox" /> Mute sound (M)</label>
+        </section>
+      </div>
+      <p class="credit">Respect to the masters: <b>Spacewar</b>, Bill Seiler, 1985</p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
