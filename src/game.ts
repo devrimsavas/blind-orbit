@@ -159,6 +159,7 @@ export class Game {
       this.needsSeating = true;
       Object.assign(this.vrStatus, { frames: 0, tracked: false, visibility: "" });
     });
+    this.renderer.xr.addEventListener("sessionend", () => this.resize());
     container.append(this.renderer.domElement);
 
     this.pilot = new ComputerPilot(settings.difficulty, ENEMY);
@@ -252,6 +253,8 @@ export class Game {
   }
 
   private resize(): void {
+    // During VR the headset sets the picture size; catch up when it ends.
+    if (this.renderer.xr.isPresenting) return;
     this.camera.aspect = innerWidth / innerHeight;
     const widest = Math.tan((MAX_HORIZONTAL_FOV / 2) * DEG2RAD) / this.camera.aspect;
     this.camera.fov = Math.min(FOV, 2 * Math.atan(widest) * RAD2DEG);
