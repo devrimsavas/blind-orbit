@@ -28,6 +28,7 @@ export class Instruments {
   readonly nav = screen(384, 384);
   readonly shield = screen(224, 276);
   readonly energy = screen(224, 276);
+  planetColor = ORANGE;
 
   private readonly toShip = new Quaternion();
   private readonly planet = new Vector3();
@@ -92,7 +93,7 @@ export class Instruments {
 
     // Planet: disc in the plane, stalk showing how far above or below it really is.
     const height = -this.planet.y * scale;
-    ctx.fillStyle = ORANGE;
+    ctx.fillStyle = this.planetColor;
     ctx.beginPath();
     ctx.arc(px, py + height, PLANET_RADIUS * scale, 0, Math.PI * 2);
     ctx.fill();

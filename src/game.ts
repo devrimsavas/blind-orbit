@@ -14,6 +14,7 @@ import {
   Scene,
   SRGBColorSpace,
   TextureLoader,
+  type Texture,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -47,7 +48,8 @@ import { decodeModel } from "./view/modelFile";
 import { OutsideView, type OutsideEvent } from "./view/outsideView";
 import { Planet } from "./view/planet";
 import { HUNTER_LOOK, NEEDLE_LOOK, ShipView, type ShipLook } from "./view/shipView";
-import { createSky } from "./view/sky";
+import { Sky } from "./view/sky";
+import { WorldDeck, WORLDS, type World } from "./view/worlds";
 
 /**
  * Wide lenses stretch round things near the edge of the picture into eggs. So
@@ -72,6 +74,13 @@ const ENEMY_MUZZLES = [new Vector3(-12.5, -2.4, -2.4), new Vector3(12.5, -2.4, -
 
 type Phase = "fight" | "roundOver" | "matchOver";
 
+/** The two pictures of a world, once they have arrived. */
+interface Place {
+  planet: Texture;
+  sky: Texture;
+  waiting: number;
+}
+
 export interface VrStatus {
   /** Frames the headset asked for since the start of the session. */
   frames: number;
@@ -87,6 +96,7 @@ export class Game {
   /** Replaced once by a VR-ready one when a PC headset is used. */
   renderer!: WebGLRenderer;
   flying = false;
+  private flownBefore = false;
   /** Rounds won by the player and by the computer. */
   readonly score: [number, number] = [0, 0];
 
@@ -113,12 +123,16 @@ export class Game {
   private readonly toHead = new Quaternion();
   private readonly cockpitMatrix = new Matrix4();
   private readonly dust = new Dust();
-  private readonly planet: Planet;
+  private readonly planet = new Planet();
+  private readonly sky = new Sky();
+  private readonly deck = new WorldDeck();
+  private readonly places = new Map<World, Place>();
+  private place?: World;
   /** Lights up the cockpit with every shot. */
   private readonly muzzleLight = new PointLight(0x35d8ff, 0, 7, 1.2);
   private readonly nextMuzzle: [number, number] = [0, 0];
-  private readonly around: Surroundings;
-  private readonly lavaLight = new DirectionalLight(0xff6a1a, 0);
+  private readonly around = new Surroundings();
+  private readonly planetLight = new DirectionalLight(0xffffff, 0);
 
   private readonly localVelocity = new Vector3();
   private readonly toShip = new Quaternion();
@@ -145,7 +159,15 @@ export class Game {
     this.sound.setVolume(settings.volume, settings.muted);
 
     // Counts the textures and the cockpit model alike.
-    const manager = new LoadingManager(onReady, undefined, onError);
+    const manager = new LoadingManager(
+      () => {
+        onReady();
+        // The other worlds follow while the player is busy with the first.
+        this.loadRemainingWorlds();
+      },
+      undefined,
+      onError,
+    );
     const loader = new TextureLoader(manager);
     const load = (url: string) => {
       const texture = loader.load(url);
@@ -154,9 +176,6 @@ export class Game {
       return texture;
     };
     const base = import.meta.env.BASE_URL;
-    const sky = load(`${base}textures/sky.jpg`);
-    this.around = new Surroundings(sky);
-    this.planet = new Planet(load(`${base}textures/planet.jpg`));
     this.world.add(this.planet, createBoundary());
 
     const panels = load(`${base}textures/panels.jpg`);
@@ -187,14 +206,17 @@ export class Game {
 
     this.scene.background = new Color(0x000000);
     this.scene.add(
-      createSky(sky),
+      this.sky,
       this.world,
       this.dust,
       this.rig,
-      this.lavaLight,
+      this.planetLight,
       new HemisphereLight(0xdcebff, 0x4a5670, 2.6),
     );
 
+    const first = this.deck.draw(() => true)!;
+    this.loadWorld(first, manager);
+    this.enter(first);
     this.startMatch();
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -252,13 +274,59 @@ export class Game {
     this.run();
   }
 
+  private loadWorld(world: World, manager: LoadingManager): void {
+    const loader = new TextureLoader(manager);
+    const place: Partial<Place> = { waiting: 2 };
+    for (const part of ["planet", "sky"] as const) {
+      const url = `${import.meta.env.BASE_URL}textures/${world.id}_${part}.jpg`;
+      const texture = loader.load(url, () => place.waiting!--);
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = 8;
+      place[part] = texture;
+    }
+    this.places.set(world, place as Place);
+  }
+
+  private loadRemainingWorlds(): void {
+    if (this.places.size === WORLDS.length) return;
+    // A world that fails to load is simply never drawn.
+    const quiet = new LoadingManager();
+    for (const world of WORLDS) if (!this.places.has(world)) this.loadWorld(world, quiet);
+  }
+
+  private enter(world: World): void {
+    const old = this.place && this.places.get(this.place);
+    const { planet, sky } = this.places.get(world)!;
+    this.place = world;
+    this.planet.show(world, planet);
+    this.sky.show(sky);
+    this.planetLight.color.set(world.light);
+    this.around.planetColor.value.set(world.reflection);
+    this.around.sky.value = sky;
+    this.instruments.planetColor = world.chart;
+    // Frees graphics memory only; the pictures stay ready for a later visit.
+    if (old && old.planet !== planet) {
+      old.planet.dispose();
+      old.sky.dispose();
+    }
+  }
+
   /** Begins a new match with the difficulty chosen in the menu. */
   startMatch(): void {
     this.score.fill(0);
+    // Before the very first fight the chosen world is already on screen.
+    if (this.flownBefore) this.deck.shuffle();
     this.startRound();
   }
 
   private startRound(): void {
+    if (this.flownBefore) {
+      const next = this.deck.draw((w) => this.places.get(w)?.waiting === 0, this.place);
+      if (next) this.enter(next);
+      // Arrival by hyperspace: also hides the change of scenery.
+      this.cockpit?.flash(0xffffff, 1);
+      this.sound.hyperspace();
+    }
     this.duel.reset();
     this.effects.reset();
     this.outside.reset();
@@ -266,7 +334,7 @@ export class Game {
     this.phase = "fight";
     this.phaseTime = 0;
     this.shake = 0;
-    this.announce(`ROUND ${this.score[0] + this.score[1] + 1}`, "FIND THE HUNTER", 2.6);
+    this.announce(`ROUND ${this.score[0] + this.score[1] + 1}`, this.place!.name, 2.6);
   }
 
   /** Applies the sound settings; shows the change if a fight is on. */
@@ -335,6 +403,7 @@ export class Game {
     this.time += dt;
     const ship = this.duel.fighters[PLAYER];
     if (!paused) {
+      this.flownBefore = true;
       const events = this.duel.update(dt, [command, this.pilot.think(this.duel, dt)]);
       this.placeWorld();
       for (const event of events) this.handle(event);
@@ -353,9 +422,9 @@ export class Game {
     this.updatePlayerShip(dt);
 
     const distance = eye.length();
-    this.lavaLight.position.copy(eye).negate().normalize();
-    this.lavaLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
-    this.around.planetDirection.value.copy(this.lavaLight.position);
+    this.planetLight.position.copy(eye).negate().normalize();
+    this.planetLight.intensity = 3.2 * (PLANET_RADIUS / distance) ** 1.3;
+    this.around.planetDirection.value.copy(this.planetLight.position);
     this.around.planetSize.value = Math.sqrt(Math.max(0, 1 - (PLANET_RADIUS / distance) ** 2));
     this.around.toCockpit.value.setFromMatrix4(this.cockpitMatrix.makeRotationFromQuaternion(this.eye.inverse));
 

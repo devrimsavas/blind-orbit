@@ -1,4 +1,5 @@
 import {
+  type BufferGeometry,
   CanvasTexture,
   CircleGeometry,
   DoubleSide,
@@ -31,6 +32,25 @@ export interface TargetInfo {
 const flat = (color: number) =>
   new MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide });
 
+/** Dark edge behind the markers: keeps them readable in front of bright planets. */
+const OUTLINE = 0.035;
+const dark = new MeshBasicMaterial({
+  color: 0x00060c,
+  transparent: true,
+  opacity: 0.8,
+  depthWrite: false,
+  side: DoubleSide,
+});
+
+function outlined(shape: BufferGeometry, edge: BufferGeometry, material: MeshBasicMaterial): Mesh {
+  const mesh = new Mesh(shape, material);
+  const behind = new Mesh(edge, dark);
+  // Drawn before every marker, so no outline ever covers a neighbour.
+  behind.renderOrder = -0.5;
+  mesh.add(behind);
+  return mesh;
+}
+
 /** Everything projected onto the windscreen, in the ship frame. */
 export class Hud extends Group {
   private readonly reticle = new Group();
@@ -54,7 +74,8 @@ export class Hud extends Group {
     const white = flat(0xffffff);
     const yellow = flat(0xffd500);
     const bar = (parent: Group, material: MeshBasicMaterial, x: number, y: number, w: number, h: number) => {
-      const mesh = new Mesh(new PlaneGeometry(w, h), material);
+      const edge = new PlaneGeometry(w + 2 * OUTLINE, h + 2 * OUTLINE);
+      const mesh = outlined(new PlaneGeometry(w, h), edge, material);
       mesh.position.set(x, y, 0);
       parent.add(mesh);
     };
@@ -80,10 +101,16 @@ export class Hud extends Group {
     this.add(this.hitMark);
 
     // Virtual stick: a solid diamond.
-    this.aim.add(new Mesh(new CircleGeometry(0.17, 4), white));
+    this.aim.add(outlined(new CircleGeometry(0.17, 4), new CircleGeometry(0.17 + 1.6 * OUTLINE, 4), white));
 
     // Drift marker: a ring with three wings, so shape alone tells the two apart.
-    this.drift.add(new Mesh(new RingGeometry(0.2, 0.26, 20), white));
+    this.drift.add(
+      outlined(
+        new RingGeometry(0.2, 0.26, 20),
+        new RingGeometry(0.2 - OUTLINE, 0.26 + OUTLINE, 20),
+        white,
+      ),
+    );
     bar(this.drift, white, 0.42, 0, 0.3, 0.05);
     bar(this.drift, white, -0.42, 0, 0.3, 0.05);
     bar(this.drift, white, 0, 0.4, 0.05, 0.26);
@@ -99,7 +126,13 @@ export class Hud extends Group {
     this.bracket.add(this.label.mesh);
 
     // Lead: put the reticle in this circle and fire a torpedo.
-    this.lead.add(new Mesh(new RingGeometry(0.28, 0.36, 24), yellow));
+    this.lead.add(
+      outlined(
+        new RingGeometry(0.28, 0.36, 24),
+        new RingGeometry(0.28 - OUTLINE, 0.36 + OUTLINE, 24),
+        yellow,
+      ),
+    );
     bar(this.lead, yellow, 0, 0, 0.1, 0.1);
 
     const head = new Mesh(new CircleGeometry(0.46, 3), yellow);

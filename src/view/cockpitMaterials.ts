@@ -24,17 +24,14 @@ export class Surroundings {
   readonly planetSize = { value: 1 };
   /** Turns world directions into the cockpit's own frame. */
   readonly toCockpit = { value: new Matrix3() };
-  readonly sky: { value: Texture };
-
-  constructor(sky: Texture) {
-    this.sky = { value: sky };
-  }
+  readonly planetColor = { value: new Color() };
+  readonly sky: { value: Texture | null } = { value: null };
 }
 
 /**
  * Painted panels and satin metal in one material. White and blue stay paint,
  * with only a thin gloss at grazing angles; the steel parts mirror the sky, the
- * cabin light and the lava. The planet's reflection is computed, not rendered,
+ * cabin light and the planet. The planet's reflection is computed, not rendered,
  * so it costs next to nothing, also in VR.
  */
 export function hullMaterial(panels: Texture, around: Surroundings): MeshPhongMaterial {
@@ -55,7 +52,7 @@ export function hullMaterial(panels: Texture, around: Surroundings): MeshPhongMa
       planetSize: around.planetSize,
       toCockpit: around.toCockpit,
       skyMap: around.sky,
-      lavaColor: { value: new Color(1.0, 0.2, 0.01) },
+      planetColor: around.planetColor,
     });
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -81,7 +78,7 @@ export function hullMaterial(panels: Texture, around: Surroundings): MeshPhongMa
         uniform float planetSize;
         uniform mat3 toCockpit;
         uniform sampler2D skyMap;
-        uniform vec3 lavaColor;
+        uniform vec3 planetColor;
         varying float vMetal;
         varying vec3 vWorldNormal;
         varying vec3 vFromEye;
@@ -98,10 +95,10 @@ export function hullMaterial(panels: Texture, around: Surroundings): MeshPhongMa
           // Sky, blurred by reading a coarse level of the texture.
           vec2 at = vec2(atan(ray.z, -ray.x) / PI2 + 0.5, asin(clamp(ray.y, -1.0, 1.0)) / PI + 0.5);
           light += textureLod(skyMap, at, 5.0).rgb * 2.2;
-          // The lava planet replaces what is behind it, so its orange stays pure.
+          // The planet replaces what is behind it, so its colour stays pure.
           float toward = dot(ray, planetDirection);
           float disc = smoothstep(planetSize - 0.30, planetSize + 0.10, toward);
-          light = mix(light, lavaColor * 2.6, disc * 0.92);
+          light = mix(light, planetColor * 2.6, disc * 0.92);
           return light;
         }`,
       )
