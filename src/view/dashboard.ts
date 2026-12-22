@@ -13,8 +13,16 @@ import type { Instruments } from "./instruments";
 
 const show = (texture: CanvasTexture) => new MeshBasicMaterial({ map: texture, toneMapped: false });
 
+export type KeyState = "ready" | "active" | "off";
+
+export interface Screens {
+  group: Group;
+  /** Lights the five weapon keys, left to right. */
+  setKeys(states: KeyState[]): void;
+}
+
 /** The parts that change: screens and weapon buttons, in the dashboard's frame. */
-export function buildScreens(instruments: Instruments): Group {
+export function buildScreens(instruments: Instruments): Screens {
   const group = new Group();
   group.applyMatrix4(DASH_FRAME);
 
@@ -24,8 +32,8 @@ export function buildScreens(instruments: Instruments): Group {
   };
   place(new Mesh(new CircleGeometry(0.149, 40), show(instruments.nav.texture)), 0, NAV_Y, 0.02);
   const gauge = new PlaneGeometry(0.172, 0.267);
-  place(new Mesh(gauge, show(instruments.speed.texture)), -GAUGE_X, -0.005, 0.02);
-  place(new Mesh(gauge, show(instruments.altitude.texture)), GAUGE_X, -0.005, 0.02);
+  place(new Mesh(gauge, show(instruments.shield.texture)), -GAUGE_X, -0.005, 0.02);
+  place(new Mesh(gauge, show(instruments.energy.texture)), GAUGE_X, -0.005, 0.02);
 
   // A faint slanted reflection makes the screens read as glass.
   const glass = new MeshBasicMaterial({
@@ -39,11 +47,24 @@ export function buildScreens(instruments: Instruments): Group {
   place(new Mesh(gauge, glass), -GAUGE_X, -0.005, 0.026);
   place(new Mesh(gauge, glass), GAUGE_X, -0.005, 0.026);
 
-  BUTTONS.forEach(({ label, draw }, i) => {
-    const key = new Mesh(new PlaneGeometry(0.068, 0.068), show(buttonTexture(label, draw)));
+  const keys = BUTTONS.map(({ label, draw }, i) => {
+    const textures: Record<KeyState, CanvasTexture> = {
+      ready: buttonTexture(label, draw, "#0a3550", "#04131f", "#3ff2ff"),
+      active: buttonTexture(label, draw, "#ffe23d", "#ff9d00", "#000000"),
+      off: buttonTexture(label, draw, "#1a222c", "#0b0f15", "#5c6d7e"),
+    };
+    const material = show(textures.off);
+    const key = new Mesh(new PlaneGeometry(0.068, 0.068), material);
     place(key, (i - 2) * BUTTON_STEP, BUTTON_Y, 0.057);
+    return { material, textures };
   });
-  return group;
+  return {
+    group,
+    setKeys: (states) =>
+      states.forEach((state, i) => {
+        keys[i].material.map = keys[i].textures[state];
+      }),
+  };
 }
 
 function canvasTexture(width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void) {
@@ -134,15 +155,20 @@ const BUTTONS: { label: string; draw: Draw }[] = [
   },
 ];
 
-/** Weapon keys stay dim until their systems are installed. */
-function buttonTexture(label: string, draw: Draw): CanvasTexture {
+function buttonTexture(
+  label: string,
+  draw: Draw,
+  top: string,
+  bottom: string,
+  ink: string,
+): CanvasTexture {
   return canvasTexture(160, 160, (ctx) => {
     const g = ctx.createLinearGradient(0, 0, 0, 160);
-    g.addColorStop(0, "#1f3044");
-    g.addColorStop(1, "#0b131d");
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 160, 160);
-    ctx.strokeStyle = ctx.fillStyle = "#86a8c6";
+    ctx.strokeStyle = ctx.fillStyle = ink;
     ctx.lineWidth = 9;
     ctx.lineJoin = "round";
     draw(ctx);

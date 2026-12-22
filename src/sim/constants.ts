@@ -5,7 +5,7 @@ export const PLANET_RADIUS = 160;
 /** Gravitational acceleration at the planet surface. Falls off with 1/r^2. */
 export const PLANET_SURFACE_GRAVITY = 36;
 
-export const SHIP_RADIUS = 6;
+export const SHIP_RADIUS = 10;
 export const THRUST = 55;
 export const BRAKE = 75;
 export const MAX_SPEED = 200;
@@ -21,3 +21,40 @@ export const TURN_RESPONSE = 0.16;
 
 /** Longest physics step (s). Longer frames are split. */
 export const MAX_STEP = 1 / 120;
+
+// Combat. The energy prices and torpedo damage follow the 1985 original.
+export const MAX_SHIELD = 32;
+export const MAX_ENERGY = 32;
+export const LOW_SHIELD = 10;
+/** Energy per second produced by the reactor. */
+export const RECHARGE = 0.4;
+/** Units per second moved between shields and energy. */
+export const TRANSFER_RATE = 8;
+
+/** Generous on purpose: hitting anything in open 3D space is hard enough. */
+export const HIT_RADIUS = 16;
+
+export const TORPEDO_COST = 1;
+export const TORPEDO_DAMAGE = 4;
+export const TORPEDO_SPEED = 270;
+export const TORPEDO_RELOAD = 0.45;
+export const TORPEDO_LIMIT = 6;
+/** Seconds before a torpedo can hit the ship that fired it. */
+export const TORPEDO_ARMING = 0.8;
+/** It survives this many crossings and burns out at the wall after that. */
+export const TORPEDO_CROSSINGS = 2;
+export const TORPEDO_LIFETIME = 24;
+
+export const PHASER_COST = 1;
+export const PHASER_DAMAGE = 2;
+export const PHASER_RANGE = 300;
+export const PHASER_RELOAD = 0.4;
+
+/** Energy per second. */
+export const LOCK_COST = 0.5;
+export const CLOAK_COST = 1.6;
+export const HYPERSPACE_COST = 8;
+export const HYPERSPACE_RELOAD = 4;
+
+/** Shield lost per m/s of speed when hitting the planet. */
+export const PLANET_DAMAGE = 0.12;

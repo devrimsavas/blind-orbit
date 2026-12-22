@@ -1,5 +1,5 @@
-import type { Vector3 } from "three";
-import { ARENA_RADIUS } from "./constants";
+import { Vector3 } from "three";
+import { ARENA_RADIUS, PLANET_RADIUS } from "./constants";
 
 /**
  * Spherical wrap-around. Whatever leaves the sphere at point P re-enters at -P
@@ -36,4 +36,34 @@ export function wrapPosition(
   // A grazing exit can cross the thin rim twice within one step.
   if (position.lengthSq() > radius * radius) position.setLength(radius);
   return true;
+}
+
+const point = new Vector3();
+const heading = new Vector3();
+
+/**
+ * Where a target appears to be when looked at through the wall: flying straight
+ * from `from` to the returned point crosses the membrane and ends at `to`.
+ *
+ * The path after a crossing is the mirror image (through the centre) of the
+ * path before it. So the first leg must run along the line through -to.
+ */
+export function imageThroughWall(from: Vector3, to: Vector3, out: Vector3): Vector3 {
+  heading.copy(to).negate().sub(from);
+  const along = heading.length();
+  if (along < 1e-6) heading.set(0, 1, 0);
+  else heading.divideScalar(along);
+  const b = from.dot(heading);
+  const root = Math.sqrt(Math.max(0, b * b - from.lengthSq() + ARENA_RADIUS ** 2));
+  // Both directions along that line lead to the target; take the shorter way.
+  const ahead = 2 * (root - b) - along;
+  const back = 2 * (root + b) + along;
+  return out.copy(from).addScaledVector(heading, ahead <= back ? ahead : -back);
+}
+
+/** True when the planet stands between two points. */
+export function planetBetween(a: Vector3, b: Vector3): boolean {
+  heading.copy(b).sub(a);
+  const t = Math.min(1, Math.max(0, -a.dot(heading) / Math.max(1e-6, heading.lengthSq())));
+  return point.copy(a).addScaledVector(heading, t).lengthSq() < PLANET_RADIUS ** 2;
 }

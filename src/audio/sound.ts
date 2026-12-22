@@ -1,10 +1,14 @@
-/** Synthesised cockpit sound: engine hum, membrane whoosh and hull impact. */
+import type { Vector3 } from "three";
+
+/** Synthesised sound. The enemy is heard from where it really is: vital in a blind fight. */
 export class Sound {
   private ctx?: AudioContext;
   private master?: GainNode;
   private engineGain?: GainNode;
   private engineFilter?: BiquadFilterNode;
   private noise?: AudioBuffer;
+  private enemy?: { panner: PannerNode; gain: GainNode; filter: BiquadFilterNode };
+  private nextAlarm = 0;
   private isMuted = false;
 
   /** Must be called from a click: browsers block sound until then. */
@@ -45,6 +49,24 @@ export class Sound {
     rumbleGain.gain.value = 0.3;
     rumble.connect(rumbleGain).connect(this.engineFilter);
     rumble.start();
+
+    // The hunter's two engines: higher, slightly detuned, beating against each other.
+    const panner = this.panner(90);
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 260;
+    filter.Q.value = 0.8;
+    filter.connect(gain).connect(panner);
+    for (const frequency of [92, 95.5, 184]) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = frequency;
+      osc.connect(filter);
+      osc.start();
+    }
+    this.enemy = { panner, gain, filter };
   }
 
   pause(): void {
@@ -71,7 +93,111 @@ export class Sound {
     this.burst("lowpass", 700, 60, 0.6, 0.5 + strength * 0.6);
   }
 
-  private burst(type: BiquadFilterType, from: number, to: number, seconds: number, volume: number) {
+  /** `position` is relative to the pilot's head. */
+  enemyEngine(position: Vector3, throttle: number, audible: boolean): void {
+    if (!this.ctx || !this.enemy) return;
+    const now = this.ctx.currentTime;
+    const { panner, gain, filter } = this.enemy;
+    this.aimPanner(panner, position);
+    gain.gain.setTargetAtTime(audible ? 0.75 + throttle * 1.5 : 0, now, 0.15);
+    filter.frequency.setTargetAtTime(230 + throttle * 380, now, 0.2);
+  }
+
+  /** Beeps faster the closer the torpedo is. Call every frame while one is near. */
+  torpedoAlarm(distance: number): void {
+    if (!this.ctx || this.ctx.currentTime < this.nextAlarm) return;
+    this.nextAlarm = this.ctx.currentTime + 0.09 + distance / 900;
+    this.tone("square", 1250, 1250, 0.06, 0.16);
+  }
+
+  phaser(at?: Vector3): void {
+    this.tone("sawtooth", 1900, 240, 0.2, at ? 1.2 : 0.28, at);
+  }
+
+  torpedo(at?: Vector3): void {
+    this.tone("sine", 620, 90, 0.42, at ? 2 : 0.55, at);
+    this.burst("bandpass", 1400, 300, 0.35, at ? 1.4 : 0.3, at);
+  }
+
+  explosion(size: number, at: Vector3): void {
+    this.burst("lowpass", 900, 40, 0.7 + size * 0.5, 1.6 + size * 1.4, at);
+  }
+
+  lock(on: boolean): void {
+    this.tone("square", on ? 700 : 900, on ? 1400 : 450, 0.12, 0.14);
+  }
+
+  cloak(on: boolean): void {
+    this.tone("sine", on ? 900 : 180, on ? 160 : 900, 0.5, 0.35);
+  }
+
+  hyperspace(): void {
+    this.tone("sawtooth", 80, 2600, 0.5, 0.2);
+    this.burst("bandpass", 200, 5000, 0.6, 0.5);
+  }
+
+  refused(): void {
+    this.tone("square", 150, 120, 0.13, 0.2);
+  }
+
+  result(won: boolean): void {
+    const notes = won ? [392, 523, 659, 784] : [330, 262, 208, 165];
+    notes.forEach((f, i) => this.tone("square", f, f, 0.24, 0.16, undefined, i * 0.15));
+  }
+
+  private panner(reference: number): PannerNode {
+    const panner = this.ctx!.createPanner();
+    panner.panningModel = "HRTF";
+    panner.distanceModel = "inverse";
+    panner.refDistance = reference;
+    panner.rolloffFactor = 1.3;
+    panner.connect(this.master!);
+    return panner;
+  }
+
+  private aimPanner(panner: PannerNode, { x, y, z }: Vector3): void {
+    const now = this.ctx!.currentTime;
+    panner.positionX.setTargetAtTime(x, now, 0.03);
+    panner.positionY.setTargetAtTime(y, now, 0.03);
+    panner.positionZ.setTargetAtTime(z, now, 0.03);
+  }
+
+  /** Where a one-shot goes: straight to the speakers or to a place in space. */
+  private output(at?: Vector3): AudioNode {
+    if (!at) return this.master!;
+    const panner = this.panner(80);
+    panner.positionX.value = at.x;
+    panner.positionY.value = at.y;
+    panner.positionZ.value = at.z;
+    return panner;
+  }
+
+  private tone(
+    type: OscillatorType,
+    from: number,
+    to: number,
+    seconds: number,
+    volume: number,
+    at?: Vector3,
+    delay = 0,
+  ): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, now);
+    osc.frequency.exponentialRampToValueAtTime(to, now + seconds);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+    const out = this.output(at);
+    osc.connect(gain).connect(out);
+    osc.start(now);
+    osc.stop(now + seconds);
+    if (at) osc.onended = () => out.disconnect();
+  }
+
+  private burst(type: BiquadFilterType, from: number, to: number, seconds: number, volume: number, at?: Vector3) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const source = this.ctx.createBufferSource();
@@ -83,7 +209,9 @@ export class Sound {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(volume, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
-    source.connect(filter).connect(gain).connect(this.master!);
+    const out = this.output(at);
+    source.connect(filter).connect(gain).connect(out);
+    if (at) source.onended = () => out.disconnect();
     source.start();
     source.stop(now + seconds);
   }

@@ -6,20 +6,44 @@ import { shapeAxis } from "./virtualStick";
 const COMFORT = 0.65;
 const STICK_DEAD_ZONE = 0.15;
 
+// xr-standard button order.
+const TRIGGER = 0;
+const GRIP = 1;
+const LOWER = 4;
+const UPPER = 5;
+
+const held = new Set<string>();
+
+/** True only in the frame in which the button goes down. */
+function justPressed(id: string, isDown: boolean): boolean {
+  const fresh = isDown && !held.has(id);
+  if (isDown) held.add(id);
+  else held.delete(id);
+  return fresh;
+}
+
 /** Reads Quest-style controllers (xr-standard mapping: thumbstick on axes 2 and 3). */
 export function readVrCommand(session: XRSession, settings: Settings): ShipCommand {
   const cmd = neutralCommand();
   for (const source of session.inputSources) {
     const axes = source.gamepad?.axes;
     if (!axes || axes.length < 4) continue;
+    const down = (i: number) => source.gamepad?.buttons[i]?.pressed ?? false;
     const stick = shapeAxis(axes[2], -axes[3], STICK_DEAD_ZONE);
     if (source.handedness === "right") {
       cmd.yaw = stick.x * COMFORT;
       cmd.pitch = stick.y * COMFORT * (settings.invertPitch ? -1 : 1);
+      cmd.phaser = down(TRIGGER);
+      cmd.toEnergy = down(GRIP);
+      cmd.toggleLock = justPressed("A", down(LOWER));
+      cmd.toggleCloak = justPressed("B", down(UPPER));
     } else if (source.handedness === "left") {
       cmd.roll = stick.x * COMFORT;
       cmd.throttle = Math.max(0, stick.y);
       cmd.brake = Math.max(0, -stick.y);
+      cmd.torpedo = down(TRIGGER);
+      cmd.toShield = down(GRIP);
+      cmd.hyperspace = justPressed("X", down(LOWER));
     }
   }
   return cmd;

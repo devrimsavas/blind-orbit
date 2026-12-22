@@ -1,6 +1,13 @@
 import { CanvasTexture, Quaternion, SRGBColorSpace, Vector3 } from "three";
-import { ARENA_RADIUS, MAX_SPEED, PLANET_RADIUS, SHIP_RADIUS } from "../sim/constants";
-import type { ShipState } from "../sim/ship";
+import {
+  ARENA_RADIUS,
+  LOW_SHIELD,
+  MAX_ENERGY,
+  MAX_SHIELD,
+  PLANET_RADIUS,
+  SHIP_RADIUS,
+} from "../sim/constants";
+import { ENEMY, PLAYER, type Duel } from "../sim/duel";
 
 const FONT = "'Arial Black', Impact, system-ui, sans-serif";
 const CYAN = "#19f0ff";
@@ -19,28 +26,37 @@ function screen(width: number, height: number) {
 /** Everything the cockpit screens show, painted to canvases. */
 export class Instruments {
   readonly nav = screen(384, 384);
-  readonly speed = screen(224, 340);
-  readonly altitude = screen(224, 340);
+  readonly shield = screen(224, 340);
+  readonly energy = screen(224, 340);
 
   private readonly toShip = new Quaternion();
   private readonly planet = new Vector3();
   private readonly velocity = new Vector3();
+  private readonly blip = new Vector3();
 
-  update(ship: ShipState): void {
+  update(duel: Duel, blink: boolean): void {
+    const ship = duel.fighters[PLAYER];
     this.toShip.copy(ship.orientation).invert();
     this.planet.copy(ship.position).negate().applyQuaternion(this.toShip);
     this.velocity.copy(ship.velocity).applyQuaternion(this.toShip);
 
-    this.drawNav();
-    const speed = ship.velocity.length();
-    this.drawGauge(this.speed, "SPEED", speed, speed / MAX_SPEED, CYAN, false);
+    this.drawNav(duel);
     const altitude = Math.max(0, ship.position.length() - PLANET_RADIUS - SHIP_RADIUS);
-    const highest = ARENA_RADIUS - PLANET_RADIUS;
-    this.drawGauge(this.altitude, "PLANET", altitude, altitude / highest, YELLOW, altitude < 90);
+    const low = ship.shield < LOW_SHIELD;
+    this.drawGauge(this.shield, "SHIELD", ship.shield / MAX_SHIELD, ship.shield, CYAN, low && blink, [
+      "SPEED",
+      ship.velocity.length(),
+      false,
+    ]);
+    this.drawGauge(this.energy, "ENERGY", ship.energy / MAX_ENERGY, ship.energy, YELLOW, ship.energy < 4 && blink, [
+      "PLANET",
+      altitude,
+      altitude < 90,
+    ]);
   }
 
   /** Top-down scope in the ship's frame: you in the middle, nose up. */
-  private drawNav(): void {
+  private drawNav(duel: Duel): void {
     const { ctx, texture, width: w } = this.nav;
     const c = w / 2;
     const scale = (c - 14) / (ARENA_RADIUS * 1.25);
@@ -96,6 +112,8 @@ export class Instruments {
     ctx.lineTo(c + this.velocity.x * 0.45, c + this.velocity.z * 0.45);
     ctx.stroke();
 
+    this.drawContacts(duel, c, scale);
+
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.moveTo(c, c - 17);
@@ -105,36 +123,82 @@ export class Instruments {
     texture.needsUpdate = true;
   }
 
+  /** The enemy shows up only with a sensor lock; torpedoes also when they are close. */
+  private drawContacts(duel: Duel, c: number, scale: number): void {
+    const { ctx } = this.nav;
+    const ship = duel.fighters[PLAYER];
+    const locked = duel.hasLock(PLAYER);
+    const place = (position: Vector3) => {
+      this.blip.copy(position).sub(ship.position).applyQuaternion(this.toShip);
+      return {
+        x: c + this.blip.x * scale,
+        y: c + this.blip.z * scale,
+        height: -this.blip.y * scale,
+        distance: this.blip.length(),
+      };
+    };
+    for (const t of duel.torpedoes) {
+      const p = place(t.position);
+      if (!locked && p.distance > 260) continue;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(p.x - 4, p.y + p.height - 4, 8, 8);
+    }
+    if (!locked) return;
+    const p = place(duel.fighters[ENEMY].position);
+    ctx.strokeStyle = YELLOW;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x, p.y + p.height);
+    ctx.stroke();
+    ctx.fillStyle = YELLOW;
+    ctx.save();
+    ctx.translate(p.x, p.y + p.height);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-10, -10, 20, 20);
+    ctx.restore();
+  }
+
   private drawGauge(
     target: ReturnType<typeof screen>,
     label: string,
-    value: number,
     fraction: number,
+    value: number,
     color: string,
-    warning: boolean,
+    alarm: boolean,
+    [footLabel, footValue, footWarning]: [string, number, boolean],
   ): void {
     const { ctx, texture, width: w, height: h } = target;
     ctx.fillStyle = "#020a14";
     ctx.fillRect(0, 0, w, h);
+    if (alarm) {
+      ctx.fillStyle = ORANGE;
+      ctx.fillRect(0, 0, w, 60);
+    }
     ctx.textAlign = "center";
-    ctx.fillStyle = color;
+    ctx.fillStyle = alarm ? "#ffffff" : color;
     ctx.font = `900 38px ${FONT}`;
-    ctx.fillText(label, w / 2, 46, w - 16);
+    ctx.fillText(label, w / 2, 44, w - 16);
 
-    const segments = 12;
-    const lit = Math.round(Math.min(1, Math.max(0, fraction)) * segments);
+    const segments = 8;
+    // Any remaining charge lights at least one segment.
+    const lit = Math.ceil(Math.min(1, Math.max(0, fraction)) * segments);
     for (let i = 0; i < segments; i++) {
       ctx.fillStyle = i < lit ? color : "#0e2a3d";
-      ctx.fillRect(34, 248 - i * 16, w - 68, 11);
-    }
-
-    if (warning) {
-      ctx.fillStyle = ORANGE;
-      ctx.fillRect(0, h - 76, w, 76);
+      ctx.fillRect(24, 224 - i * 21, 88, 15);
     }
     ctx.fillStyle = "#ffffff";
     ctx.font = `900 62px ${FONT}`;
-    ctx.fillText(String(Math.round(value)), w / 2, h - 16, w - 16);
+    ctx.fillText(String(Math.ceil(value)), 164, 172, 86);
+
+    ctx.fillStyle = footWarning ? ORANGE : "#0b2438";
+    ctx.fillRect(0, h - 84, w, 84);
+    ctx.fillStyle = footWarning ? "#ffffff" : "#9fd6ff";
+    ctx.font = `900 24px ${FONT}`;
+    ctx.fillText(footLabel, w / 2, h - 56);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 46px ${FONT}`;
+    ctx.fillText(String(Math.round(footValue)), w / 2, h - 13, w - 16);
     texture.needsUpdate = true;
   }
 }

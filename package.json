@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "bake": "node tools/bake-cockpit.mjs",
+    "bake": "node tools/bake.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },

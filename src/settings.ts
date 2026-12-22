@@ -1,12 +1,15 @@
+import type { Difficulty } from "./sim/computerPilot";
+
 export interface Settings {
   /** 0.3 .. 2 */
   mouseSensitivity: number;
   invertPitch: boolean;
   muted: boolean;
+  difficulty: Difficulty;
 }
 
 const KEY = "blind-orbit.settings";
-const DEFAULTS: Settings = { mouseSensitivity: 1, invertPitch: false, muted: false };
+const DEFAULTS: Settings = { mouseSensitivity: 1, invertPitch: false, muted: false, difficulty: "normal" };
 
 export function loadSettings(): Settings {
   try {

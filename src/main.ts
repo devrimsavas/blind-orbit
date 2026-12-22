@@ -1,5 +1,6 @@
 import "./style.css";
 import { Game } from "./game";
+import type { Difficulty } from "./sim/computerPilot";
 import { loadSettings, saveSettings } from "./settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -15,7 +16,7 @@ const game = new Game(
   settings,
   () => {
     flyButton.disabled = false;
-    flyButton.textContent = "FLY";
+    flyButton.textContent = "FIGHT";
   },
   () => {
     message.textContent = "Some files did not load. Please refresh the page.";
@@ -51,7 +52,7 @@ async function lockMouse(): Promise<void> {
 
 flyButton.addEventListener("click", () => void lockMouse());
 $("restart").addEventListener("click", () => {
-  game.resetShip();
+  game.startMatch();
   void lockMouse();
 });
 document.addEventListener("pointerlockchange", () => {
@@ -91,6 +92,23 @@ function applySettings(): void {
   saveSettings(settings);
 }
 for (const control of [sensitivity, invert, mute]) control.addEventListener("input", applySettings);
+
+const levels = document.querySelectorAll<HTMLButtonElement>("#levels button");
+function showLevel(): void {
+  for (const b of levels) b.setAttribute("aria-pressed", String(b.dataset.level === settings.difficulty));
+}
+for (const button of levels) {
+  button.addEventListener("click", () => {
+    if (settings.difficulty === button.dataset.level) return;
+    settings.difficulty = button.dataset.level as Difficulty;
+    saveSettings(settings);
+    showLevel();
+    // A different opponent means a new match.
+    game.startMatch();
+    if (!$("restart").hidden) flyButton.textContent = "FIGHT";
+  });
+}
+showLevel();
 
 addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && game.flying) {

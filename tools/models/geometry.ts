@@ -81,6 +81,8 @@ function projectUv(g: BufferGeometry, size: number, offset: number): void {
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
 }
 
+const COCKPIT_BAKE = { reach: 0.42, maxEdge: 0.16 };
+
 /**
  * Collects parts, then merges them into one textured surface with baked corner
  * shadows, plus ink lines and lights: three draw calls, however detailed.
@@ -123,13 +125,16 @@ export class PartBuilder {
     this.add(geometry, color, new Matrix4().makeTranslation(...center), tile);
   }
 
-  /** `bake` adds corner shadows; skip it for parts seen only from afar. */
-  build(bake = true): ModelPart {
+  /**
+   * Adds corner shadows reaching `reach` metres, on faces no larger than
+   * `maxEdge`. Pass null to skip them for parts seen only from afar.
+   */
+  build(bake: { reach: number; maxEdge: number } | null = COCKPIT_BAKE): ModelPart {
     let surface = mergeGeometries(this.solid);
     if (bake) {
       // Extra vertices on large faces give the shadows something to live on.
-      surface = new TessellateModifier(0.16, 5).modify(surface);
-      bakeOcclusion(surface);
+      surface = new TessellateModifier(bake.maxEdge, 5).modify(surface);
+      bakeOcclusion(surface, bake.reach);
     }
     return {
       surface: mergeVertices(surface, 1e-5),

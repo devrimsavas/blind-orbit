@@ -2,14 +2,14 @@ import { DoubleSide, Ray, Vector3, type BufferGeometry } from "three";
 import { MeshBVH } from "three-mesh-bvh";
 
 const RAYS = 40;
-const REACH = 0.42;
 const DARKEST = 0.16;
 
 /**
  * Darkens the vertex colours in corners and under overhangs (ambient occlusion).
- * Done once at load, so shadows cost nothing per frame, not even in VR.
+ * `reach` is how far away, in metres, a surface can still cast such a shadow.
+ * Baked into the model file, so shadows cost nothing at run time.
  */
-export function bakeOcclusion(geometry: BufferGeometry): void {
+export function bakeOcclusion(geometry: BufferGeometry, reach: number): void {
   // The tree reorders triangles, so give it its own copy.
   const bvh = new MeshBVH(geometry.clone());
   const position = geometry.getAttribute("position");
@@ -43,8 +43,8 @@ export function bakeOcclusion(geometry: BufferGeometry): void {
           .addScaledVector(t, r * Math.cos(angle))
           .addScaledVector(b, r * Math.sin(angle))
           .addScaledVector(n, Math.sqrt(1 - u));
-        const hit = bvh.raycastFirst(ray, DoubleSide, 0, REACH);
-        if (hit) blocked += 1 - 0.6 * (hit.distance / REACH);
+        const hit = bvh.raycastFirst(ray, DoubleSide, 0, reach);
+        if (hit) blocked += 1 - 0.6 * (hit.distance / reach);
       }
       light = Math.max(DARKEST, (1 - blocked / RAYS) ** 1.25);
       cache.set(key, light);
