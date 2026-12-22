@@ -10,10 +10,17 @@ const flyButton = $<HTMLButtonElement>("fly");
 const vrButton = $<HTMLButtonElement>("vr");
 const message = $("message");
 
-const game = new Game($("view"), settings, () => {
-  flyButton.disabled = false;
-  flyButton.textContent = "FLY";
-});
+const game = new Game(
+  $("view"),
+  settings,
+  () => {
+    flyButton.disabled = false;
+    flyButton.textContent = "FLY";
+  },
+  () => {
+    message.textContent = "Some files did not load. Please refresh the page.";
+  },
+);
 
 function setFlying(flying: boolean): void {
   game.flying = flying;

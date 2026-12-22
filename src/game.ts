@@ -1,11 +1,14 @@
 import {
   Color,
   DirectionalLight,
+  FileLoader,
   Group,
   HemisphereLight,
   LoadingManager,
+  PointLight,
   PerspectiveCamera,
   Quaternion,
+  RepeatWrapping,
   Scene,
   SRGBColorSpace,
   TextureLoader,
@@ -23,6 +26,7 @@ import { createBoundary } from "./view/boundary";
 import { Cockpit } from "./view/cockpit";
 import { Dust } from "./view/dust";
 import { Instruments } from "./view/instruments";
+import { decodeModel } from "./view/modelFile";
 import { Planet } from "./view/planet";
 import { createSky } from "./view/sky";
 
@@ -43,7 +47,7 @@ export class Game {
   private readonly rig = new Group();
   private readonly world = new Group();
   private readonly instruments = new Instruments();
-  private readonly cockpit = new Cockpit(this.instruments);
+  private cockpit?: Cockpit;
   private readonly dust = new Dust();
   private readonly planet: Planet;
   private readonly lavaLight = new DirectionalLight(0xff6a1a, 0);
@@ -61,6 +65,7 @@ export class Game {
     container: HTMLElement,
     private readonly settings: Settings,
     onReady: () => void,
+    onError: () => void,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -73,7 +78,9 @@ export class Game {
     this.input = new DesktopInput(settings);
     this.sound.muted = settings.muted;
 
-    const loader = new TextureLoader(new LoadingManager(onReady));
+    // Counts the textures and the cockpit model alike.
+    const manager = new LoadingManager(onReady, undefined, onError);
+    const loader = new TextureLoader(manager);
     const load = (url: string) => {
       const texture = loader.load(url);
       texture.colorSpace = SRGBColorSpace;
@@ -84,9 +91,19 @@ export class Game {
     this.planet = new Planet(load(`${base}textures/planet.jpg`));
     this.world.add(this.planet, createBoundary());
 
-    const cabinLight = new DirectionalLight(0xffffff, 1.9);
-    cabinLight.position.set(-0.6, 1.2, 0.9);
-    this.rig.add(this.camera, this.cockpit, cabinLight, cabinLight.target);
+    const panels = load(`${base}textures/panels.jpg`);
+    panels.wrapS = panels.wrapT = RepeatWrapping;
+    new FileLoader(manager).setResponseType("arraybuffer").load(`${base}models/cockpit.bin`, (data) => {
+      this.cockpit = new Cockpit(this.instruments, decodeModel(data as ArrayBuffer), panels);
+      this.rig.add(this.cockpit);
+    });
+
+    // Cool light through the canopy, plus the glow of the screens from below.
+    const canopyLight = new DirectionalLight(0xf6faff, 3.3);
+    canopyLight.position.set(-0.7, 1.5, 0.75);
+    const screenLight = new PointLight(0x2fd8ff, 0.35, 2.2, 1.6);
+    screenLight.position.set(0, -0.3, -0.55);
+    this.rig.add(this.camera, canopyLight, canopyLight.target, screenLight);
 
     this.scene.background = new Color(0x000000);
     this.scene.add(
@@ -95,7 +112,7 @@ export class Game {
       this.dust,
       this.rig,
       this.lavaLight,
-      new HemisphereLight(0xe4f0ff, 0x30384a, 2.6),
+      new HemisphereLight(0xdcebff, 0x4a5670, 2.6),
     );
 
     this.resetShip();
@@ -150,12 +167,12 @@ export class Game {
     if (!paused) {
       const events = updateShip(ship, command, dt);
       if (events.crossings > 0) {
-        this.cockpit.flash(0x19d8ff, 0.75);
+        this.cockpit?.flash(0x19d8ff, 0.75);
         this.sound.crossing();
       }
       if (events.impact > 3) {
         const strength = Math.min(1, events.impact / 120);
-        this.cockpit.flash(0xff5a00, 0.25 + strength * 0.5);
+        this.cockpit?.flash(0xff5a00, 0.25 + strength * 0.5);
         this.shake = Math.max(this.shake, strength);
         this.sound.impact(strength);
       }
@@ -174,7 +191,7 @@ export class Game {
 
     this.toShip.copy(ship.orientation).invert();
     this.localVelocity.copy(ship.velocity).applyQuaternion(this.toShip);
-    this.cockpit.update(dt, command, session ? null : this.input.stick, this.localVelocity);
+    this.cockpit?.update(dt, command, session ? null : this.input.stick, this.localVelocity);
 
     this.sinceInstruments += dt;
     if (this.sinceInstruments >= INSTRUMENT_INTERVAL) {
