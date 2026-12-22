@@ -85,6 +85,8 @@ section {
   border-radius: 12px;
   background: rgb(0 18 56 / 0.92);
 }
+#vr-back { margin: 0 0 14px; font-size: 22px; }
+#vr-back a { color: var(--cyan); }
 #vr-status {
   position: fixed;
   inset: 0;

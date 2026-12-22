@@ -71,11 +71,15 @@ const ENEMY_MUZZLES = [new Vector3(-12.5, -2.4, -2.4), new Vector3(12.5, -2.4, -
 type Phase = "fight" | "roundOver" | "matchOver";
 
 /**
- * The drawing context must be made for VR from the start. Left alone, Three.js
- * converts it when VR begins, and on PC headsets (SteamVR, Quest Link) that can
- * lose the whole context: black screen on the PC, endless loading in the headset.
+ * PC headsets (SteamVR, Quest Link) need a drawing context made for VR from the
+ * start: converting it later can lose it. But asking for one wakes the VR
+ * software and can stall the browser, so the normal game must never do that.
+ * Hence a page of its own, opened by the ENTER VR button.
  */
+export const VR_PAGE = new URLSearchParams(location.search).has("vr");
+
 function createRenderer(): WebGLRenderer {
+  if (!VR_PAGE) return new WebGLRenderer({ antialias: true });
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("webgl2", {
     xrCompatible: true,
@@ -83,7 +87,6 @@ function createRenderer(): WebGLRenderer {
     alpha: true,
     depth: true,
     stencil: false,
-    powerPreference: "high-performance",
   } as WebGLContextAttributes);
   // Without a context of our own, Three.js reports the problem itself.
   return new WebGLRenderer({ canvas, context: context ?? undefined, antialias: true });

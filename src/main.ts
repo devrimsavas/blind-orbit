@@ -1,5 +1,5 @@
 import "./style.css";
-import { Game } from "./game";
+import { Game, VR_PAGE } from "./game";
 import type { Difficulty } from "./sim/computerPilot";
 import { loadSettings, saveSettings } from "./settings";
 
@@ -95,7 +95,15 @@ game.renderer.domElement.addEventListener("webglcontextlost", () => {
 });
 addEventListener("error", (e) => problems.length < 5 && problems.push(`Problem: ${e.message}`));
 
+/** Browsers inside a headset draw right there and need no special page. */
+const STANDALONE_HEADSET = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
+if (VR_PAGE) $("vr-back").hidden = false;
+
 vrButton.addEventListener("click", async () => {
+  if (!VR_PAGE && !STANDALONE_HEADSET) {
+    location.search = "?vr";
+    return;
+  }
   message.textContent = "STARTING VR...";
   let session: XRSession | undefined;
   try {
