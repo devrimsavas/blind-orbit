@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23000a24'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ff5a00'/%3E%3Cellipse cx='16' cy='16' rx='14' ry='5' fill='none' stroke='%2319f0ff' stroke-width='2.5' transform='rotate(-25 16 16)'/%3E%3C/svg%3E" />
     <title>Blind Orbit</title>
   </head>
@@ -43,7 +43,7 @@
           </div>
         </div>
       </div>
-        <p class="press"><span>PRESS ANY KEY</span></p>
+        <p class="press"><span class="for-keys">PRESS ANY KEY</span><span class="for-fingers">TAP TO START</span></p>
       </div>
     </div>
     <main id="menu" hidden>
@@ -68,7 +68,17 @@
       </div>
       <p id="message" role="status"></p>
       <div class="panels">
-        <section>
+        <section class="for-fingers">
+          <h2>TOUCH</h2>
+          <dl>
+            <dt>LEFT THUMB</dt><dd>Steer</dd>
+            <dt>LEVER</dt><dd>Speed, at the bottom: stop</dd>
+            <dt>PHASER</dt><dd>Hold to fire, short range</dd>
+            <dt>TORPEDO</dt><dd>Tap. It comes back!</dd>
+            <dt>LOCK</dt><dd>See, but be seen</dd>
+          </dl>
+        </section>
+        <section class="for-keys">
           <h2>FIGHT</h2>
           <dl>
             <dt>LEFT CLICK</dt><dd>Phaser, short range</dd>
@@ -80,7 +90,7 @@
             <dt>2</dt><dd>Refill energy from shield</dd>
           </dl>
         </section>
-        <section>
+        <section class="for-keys">
           <h2>FLY</h2>
           <dl>
             <dt>MOUSE</dt><dd>Steer</dd>
@@ -111,7 +121,7 @@
           <label class="slider">Music
             <input id="music" type="range" min="0" max="1" step="0.05" />
           </label>
-          <label class="slider">Mouse sensitivity
+          <label class="slider for-keys">Mouse sensitivity
             <input id="sensitivity" type="range" min="0.3" max="2" step="0.05" />
           </label>
           <label><input id="invert" type="checkbox" /> Invert up / down</label>
@@ -119,6 +129,30 @@
       </div>
       <p class="credit">Respect to the masters: <b>Spacewar</b>, Bill Seiler, 1985</p>
     </main>
+    <div id="rotate" hidden>
+      <svg viewBox="0 0 120 80" aria-hidden="true">
+        <rect x="8" y="8" width="34" height="62" rx="6" />
+        <path d="M52 22q26-14 40 10M96 18l-3 15-14-5" />
+        <rect x="56" y="42" width="58" height="30" rx="6" class="flat" />
+      </svg>
+      <p>TURN YOUR PHONE SIDEWAYS</p>
+      <button id="rotate-back" class="second">MENU</button>
+    </div>
+    <div id="touch" hidden>
+      <div class="steer"></div>
+      <div class="stick"><div class="knob"></div></div>
+      <div class="lever"><b>SPEED</b><div class="track"><i></i></div></div>
+      <div class="round torpedo" data-key="torpedo"><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M2 5h9M0 12h9M2 19h9" /><circle cx="26" cy="12" r="8" /></svg>TORPEDO</div>
+      <div class="round phaser" data-key="phaser"><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M2 12h34M27 4l9 8-9 8" /></svg>PHASER</div>
+      <div class="keys">
+        <div data-key="shield"><b>+</b>SHIELD</div>
+        <div data-key="cloak"><b>&#9676;</b>CLOAK</div>
+        <div data-key="lock"><b>&#8982;</b>LOCK</div>
+        <div data-key="hyper"><b>&#187;</b>HYPER</div>
+        <div data-key="energy"><b>+</b>ENERGY</div>
+      </div>
+      <button class="pause" aria-label="Pause"><i></i><i></i></button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

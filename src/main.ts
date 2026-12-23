@@ -3,6 +3,7 @@ import "@fontsource/orbitron/latin-900.css";
 import "./style.css";
 import { Music } from "./audio/music";
 import { Game } from "./game";
+import { TouchPad } from "./input/touch";
 import type { Difficulty } from "./sim/computerPilot";
 import { loadSettings, saveSettings } from "./settings";
 
@@ -35,6 +36,7 @@ musicChanged();
 document.addEventListener("visibilitychange", () => {
   // In a headset the page itself may count as hidden.
   music.setSuspended(document.hidden && !game.renderer.xr.isPresenting);
+  if (document.hidden && touchPad.active) setFlying(false);
 });
 
 /** Title picture first, as on the old arcade machines; any key opens the menu. */
@@ -53,11 +55,18 @@ function closeSplash(e: Event): void {
 addEventListener("keydown", closeSplash, true);
 addEventListener("pointerdown", closeSplash, true);
 
+/** True while the current fight is played with the fingers. */
+let withFingers = false;
+const touchPad = new TouchPad($("touch"), game.input.stick, () => setFlying(false));
+game.touch = touchPad;
+
 function setFlying(flying: boolean): void {
   game.flying = flying;
   game.input.reset();
   game.input.active = flying;
   menu.hidden = flying;
+  touchPad.show(flying && withFingers);
+  game.resize();
   music.setFighting(flying);
   if (flying) {
     game.sound.start();
@@ -82,10 +91,60 @@ async function lockMouse(): Promise<void> {
   }
 }
 
-flyButton.addEventListener("click", () => void lockMouse());
-$("restart").addEventListener("click", () => {
+const byFinger = matchMedia("(pointer: coarse)");
+const upright = matchMedia("(orientation: portrait)");
+const rotate = $("rotate");
+
+/** Mouse or fingers, whichever pressed the button. */
+function fly(e: Event): void {
+  const { pointerType } = e as PointerEvent;
+  withFingers = pointerType === "touch" || (pointerType !== "mouse" && byFinger.matches);
+  if (withFingers) void flyWithFingers();
+  else void lockMouse();
+}
+
+async function flyWithFingers(): Promise<void> {
+  message.textContent = "";
+  // Sound may only start right in the tap, not after the waiting below.
+  game.sound.start();
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    }
+    await (screen.orientation as unknown as { lock(to: string): Promise<void> }).lock("landscape");
+  } catch {
+    // Not every phone allows it; then the player turns the phone by hand.
+  }
+  // Gives the picture time to turn before asking for it.
+  await new Promise((done) => setTimeout(done, 250));
+  if (upright.matches) {
+    menu.hidden = true;
+    rotate.hidden = false;
+  } else {
+    setFlying(true);
+  }
+}
+upright.addEventListener("change", () => {
+  if (upright.matches) {
+    if (touchPad.active) setFlying(false);
+  } else if (!rotate.hidden) {
+    rotate.hidden = true;
+    setFlying(true);
+  }
+});
+$("rotate-back").addEventListener("click", () => {
+  rotate.hidden = true;
+  setFlying(false);
+});
+document.addEventListener("fullscreenchange", () => {
+  // The back gesture of a phone ends the full screen: take it as a pause.
+  if (!document.fullscreenElement && touchPad.active) setFlying(false);
+});
+
+flyButton.addEventListener("click", fly);
+$("restart").addEventListener("click", (e) => {
   game.startMatch();
-  void lockMouse();
+  fly(e);
 });
 document.addEventListener("pointerlockchange", () => {
   // Leaving the mouse must not leave the ship turning.
@@ -148,6 +207,7 @@ vrButton.addEventListener("click", async () => {
     });
     await game.renderer.xr.setSession(session);
     message.textContent = "";
+    withFingers = false;
     setFlying(true);
     watchVr();
   } catch (error) {

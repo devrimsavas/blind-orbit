@@ -20,6 +20,7 @@ import {
 } from "three";
 import { Sound } from "./audio/sound";
 import { DesktopInput } from "./input/desktop";
+import type { TouchPad } from "./input/touch";
 import { COMFORT, readVrCommand, seatPilot, vibrate, wantsRecenter, wantsSoundToggle } from "./input/vr";
 import type { Settings } from "./settings";
 import { planetBetween } from "./sim/arena";
@@ -60,6 +61,8 @@ const FOV = 60;
 const MAX_HORIZONTAL_FOV = 98;
 const SEAT_BACK = 0.3;
 const LENS_SHIFT = 0.062;
+/** On a phone the buttons cover the lowest part of the picture. */
+const TOUCH_LENS_SHIFT = 0.125;
 const GLANCE_ANGLE = 1.25;
 const { DEG2RAD, RAD2DEG } = MathUtils;
 const INSTRUMENT_INTERVAL = 1 / 20;
@@ -94,6 +97,8 @@ export class Game {
   readonly duel = new Duel();
   readonly sound = new Sound();
   readonly input: DesktopInput;
+  /** Set on devices played with the fingers. */
+  touch?: TouchPad;
   /** Replaced once by a VR-ready one when a PC headset is used. */
   renderer!: WebGLRenderer;
   flying = false;
@@ -354,14 +359,16 @@ export class Game {
     this.notice = { title, subtitle, until: this.time + seconds };
   }
 
-  private resize(): void {
+  /** Fits the picture to the window and to the buttons on it. */
+  resize(): void {
     // During VR the headset sets the picture size; catch up when it ends.
     if (this.renderer.xr.isPresenting) return;
     this.camera.aspect = innerWidth / innerHeight;
     const widest = Math.tan((MAX_HORIZONTAL_FOV / 2) * DEG2RAD) / this.camera.aspect;
     this.camera.fov = Math.min(FOV, 2 * Math.atan(widest) * RAD2DEG);
     // Shifts the picture, not the view direction: more dashboard, less canopy.
-    this.camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * LENS_SHIFT, innerWidth, innerHeight);
+    const shift = innerHeight * (this.touch?.active ? TOUCH_LENS_SHIFT : LENS_SHIFT);
+    this.camera.setViewOffset(innerWidth, innerHeight, 0, shift, innerWidth, innerHeight);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
   }
@@ -399,7 +406,7 @@ export class Game {
       ? neutralCommand()
       : session
         ? this.readBothInVr(session)
-        : this.input.read();
+        : this.readDesk();
 
     if (session && !paused && wantsSoundToggle(session)) this.onToggleSound();
 
@@ -432,7 +439,9 @@ export class Game {
     this.around.toCockpit.value.setFromMatrix4(this.cockpitMatrix.makeRotationFromQuaternion(this.eye.inverse));
 
     if (this.cockpit) this.cockpit.visible = !outside;
-    this.cockpit?.update(dt, command, this.keyStates(command), session !== null && this.handsInUse, this.time);
+    const keys = this.keyStates(command);
+    if (this.touch?.active) this.touch.showState(keys);
+    this.cockpit?.update(dt, command, keys, session !== null && this.handsInUse, this.time);
     this.muzzleLight.intensity *= Math.exp(-dt * 18);
     if (outside) {
       this.hud.hideMarkers();
@@ -460,6 +469,15 @@ export class Game {
       this.camera.position.set(jitter(), jitter(), SEAT_BACK);
       this.camera.rotation.set(jitter(), this.glance, 0, "YXZ");
     }
+  }
+
+  /** Keyboard and mouse, plus the fingers on a phone. */
+  private readDesk(): ShipCommand {
+    const desk = this.input.read();
+    if (!this.touch?.active) return desk;
+    const { velocity } = this.duel.fighters[PLAYER];
+    const forward = -this.localVelocity.copy(velocity).applyQuaternion(this.toShip).z;
+    return mergeCommands(desk, this.touch.read(forward, velocity.length()));
   }
 
   /** In VR the controllers and the PC's keyboard and mouse all work. */

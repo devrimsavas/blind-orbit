@@ -38,7 +38,8 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   background: url("/textures/cover.jpg") center / cover;
   filter: blur(40px) brightness(0.35);
 }
-#splash.leaving { opacity: 0; pointer-events: none; }
+/* Still catches the tap that closed it, so that it cannot press a menu button. */
+#splash.leaving { opacity: 0; }
 #splash p { margin: 0; }
 #splash img {
   position: relative;
@@ -222,3 +223,162 @@ input[type="checkbox"] { width: 26px; height: 26px; }
 input[type="range"] { width: 100%; height: 28px; }
 .credit { margin-top: 20px; font-weight: 500; text-align: center; }
 .credit b { color: var(--yellow); }
+
+/* Played with the fingers */
+.for-fingers { display: none !important; }
+@media (pointer: coarse) {
+  .for-keys { display: none !important; }
+  span.for-fingers { display: inline !important; }
+  section.for-fingers { display: block !important; }
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  #menu { font-size: 15px; padding: 10px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); }
+  h1 { font-size: clamp(30px, 11.5vmin, 64px); text-shadow: 0 3px 0 var(--blue), 0 0 24px var(--cyan); }
+  h1 span { text-shadow: 0 3px 0 var(--orange), 0 0 24px var(--orange); }
+  #levels { gap: 8px; margin: 10px 0; }
+  #levels button { padding: 7px 14px; font-size: 16px; border-width: 3px; }
+  .actions { gap: 10px; }
+  .actions button { padding: 9px 26px; font-size: 22px; box-shadow: 0 4px 0 var(--orange); }
+  .actions button.second, .actions #sound { box-shadow: 0 4px 0 var(--blue); }
+  .actions #sound { gap: 8px; padding: 9px 14px; font-size: 15px; }
+  #sound svg { width: 30px; height: 25px; }
+  #message { margin: 6px 0; }
+  #message:empty { min-height: 0; }
+  .panels { gap: 10px; }
+  section { width: 350px; padding: 8px 14px 10px; border-width: 3px; }
+  h2 { margin-bottom: 4px; font-size: 18px; }
+  dl { gap: 1px 14px; }
+  label { margin: 5px 0; }
+  label.slider { flex-direction: row; align-items: center; justify-content: space-between; }
+  label.slider input { width: 68%; }
+  .credit { margin: 8px 0 0; font-size: 13px; }
+}
+@media (max-height: 480px) {
+  /* Low screens: a smaller picture leaves room for the story. */
+  #splash { --gap: 8px; --wide: min(100vw - 2 * var(--gap), 56vh * 1.251); }
+}
+#rotate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  background: #000a24;
+}
+#rotate svg { width: min(60vw, 280px); fill: none; stroke: var(--cyan); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#rotate .flat { stroke: var(--yellow); }
+#rotate p { margin: 0; padding: 0 16px; font: 900 24px/1.3 Orbitron, var(--display); text-align: center; color: var(--yellow); }
+
+#touch {
+  --edge-left: max(14px, env(safe-area-inset-left));
+  --edge-right: max(14px, env(safe-area-inset-right));
+  --edge-bottom: max(8px, env(safe-area-inset-bottom));
+  position: fixed;
+  inset: 0;
+  font: 900 11px/1 Orbitron, var(--display);
+  color: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#touch > * { position: absolute; }
+#touch .steer { inset: 0 50% 0 0; }
+#touch .stick {
+  left: calc(var(--edge-left) + 88px);
+  top: calc(100% - 130px);
+  width: 116px;
+  height: 116px;
+  margin: -58px 0 0 -58px;
+  border: 2px dashed var(--cyan);
+  border-radius: 50%;
+  opacity: 0.5;
+  pointer-events: none;
+}
+#touch .stick.held { opacity: 1; background: rgb(0 20 50 / 0.3); }
+#touch .knob {
+  position: absolute;
+  inset: 31px;
+  border: 3px solid var(--cyan);
+  border-radius: 50%;
+  background: rgb(15 102 255 / 0.65);
+}
+#touch [data-key] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 3px solid var(--cyan);
+  background: rgb(0 30 74 / 0.85);
+}
+#touch [data-key][data-state="off"] { color: #93a1b3; border-color: #56657a; background: rgb(12 18 30 / 0.85); }
+#touch [data-key][data-state="active"] { color: #000; border-color: #fff; background: var(--yellow); }
+#touch [data-key].down { transform: scale(0.93); border-color: #fff; }
+#touch .round { border-radius: 50%; }
+#touch .round svg { width: 38px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#touch .phaser { right: var(--edge-right); bottom: var(--edge-bottom); width: 92px; height: 92px; }
+#touch .torpedo {
+  right: calc(var(--edge-right) + 84px);
+  bottom: calc(var(--edge-bottom) + 64px);
+  width: 78px;
+  height: 78px;
+  font-size: 10px;
+}
+#touch .torpedo:not([data-state="off"], [data-state="active"]) { border-color: #ffa000; background: rgb(96 40 0 / 0.85); }
+#touch .keys {
+  bottom: var(--edge-bottom);
+  left: 50%;
+  display: flex;
+  gap: 5px;
+  transform: translateX(-50%);
+}
+#touch .keys > * { width: clamp(54px, 8.4vw, 72px); height: 50px; gap: 2px; border-width: 2px; border-radius: 8px; font-size: 10px; }
+#touch .keys b { font: 900 19px/1 system-ui, sans-serif; }
+#touch .keys [data-key="energy"]:not([data-state="off"], [data-state="active"]) { border-color: var(--yellow); }
+#touch .lever {
+  top: calc(62px + env(safe-area-inset-top));
+  right: var(--edge-right);
+  bottom: calc(var(--edge-bottom) + 108px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: 72px;
+}
+#touch .lever b { width: 52px; margin-bottom: 14px; text-align: center; text-shadow: 0 0 4px #000; }
+#touch .track {
+  position: relative;
+  flex: 1;
+  width: 16px;
+  margin-right: 18px;
+  border: 2px solid #fff;
+  border-radius: 9px;
+  background: linear-gradient(to top, var(--cyan) calc(var(--speed) * 100%), rgb(0 20 50 / 0.8) 0);
+}
+#touch .track i {
+  position: absolute;
+  bottom: calc(var(--speed) * 100% - 13px);
+  left: -20px;
+  width: 52px;
+  height: 26px;
+  border: 3px solid #000;
+  border-radius: 7px;
+  background: var(--yellow);
+}
+#touch .pause {
+  top: max(8px, env(safe-area-inset-top));
+  right: var(--edge-right);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: 52px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  background: rgb(0 30 74 / 0.85);
+  box-shadow: none;
+}
+#touch .pause i { width: 6px; height: 18px; background: #fff; }

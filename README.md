@@ -24,6 +24,7 @@ This is a fan-made game, written from scratch and not connected to the original 
 - Phasers, torpedoes, cloak and hyperspace
 - Power that can be moved between shield and energy in the middle of a fight
 - Positional sound: the enemy is heard from where it really is
+- Touch controls for phones held sideways
 - Optional VR, tested on Meta Quest 3 through Steam Link
 
 ## Controls
@@ -43,6 +44,15 @@ This is a fan-made game, written from scratch and not connected to the original 
 | C | Center the stick |
 | M | Sound on / off |
 | Esc | Pause and settings |
+
+### Phone
+
+| Touch | Action |
+| --- | --- |
+| Left thumb | Steer, with a stick that appears where you touch |
+| Speed lever | Stays where you put it; at the bottom the ship stops |
+| Phaser / torpedo | Hold to keep firing / tap for one shot |
+| Shield, cloak, lock, hyper, energy | The five keys of the cockpit |
 
 ### VR
 
@@ -80,7 +90,7 @@ TypeScript, [Three.js](https://threejs.org), WebXR and Web Audio. No game engine
 ```
 src/sim/      The rules: flight, gravity, weapons, computer pilot. No drawing, no input.
 src/view/     Everything visible: cockpit, instruments, sight, planets, effects.
-src/input/    Mouse, keyboard and VR controllers, all turned into the same ship command.
+src/input/    Mouse, keyboard, touch and VR controllers, all turned into the same ship command.
 src/audio/    Synthesised sound effects and the music player.
 src/game.ts   The loop that ties them together, and the course of a match.
 tools/        Builds the 3D models and bakes their shadows.
