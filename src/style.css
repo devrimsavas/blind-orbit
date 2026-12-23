@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   justify-content: center;
   --gap: 12px;
   /* The picture on top, the story in a window of the same width below. */
-  --wide: min(100vw - 2 * var(--gap), 68vh * 1.251);
+  --wide: min(100vw - 2 * var(--gap), 68dvh * 1.251);
   --tall: calc(var(--wide) / 1.251);
   flex-direction: column;
   gap: var(--gap);
@@ -67,7 +67,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   flex: none;
   flex-direction: column;
   width: var(--wide);
-  height: calc(100vh - var(--tall) - 3 * var(--gap));
+  height: calc(100dvh - var(--tall) - 3 * var(--gap));
   overflow: hidden;
   container-type: inline-size;
   border: 4px solid var(--cyan);
@@ -252,9 +252,20 @@ input[type="range"] { width: 100%; height: 28px; }
   label.slider input { width: 68%; }
   .credit { margin: 8px 0 0; font-size: 13px; }
 }
-@media (max-height: 480px) {
-  /* Low screens: a smaller picture leaves room for the story. */
-  #splash { --gap: 8px; --wide: min(100vw - 2 * var(--gap), 56vh * 1.251); }
+/* On phones the story runs through a low window, so the picture gets the rest.
+   dvh is the height that is really visible, without the browser's address bar. */
+@media (pointer: coarse) {
+  #splash {
+    --gap: 8px;
+    --low: 104px;
+    --wide: min(100vw - 2 * var(--gap), (100dvh - var(--low) - 3 * var(--gap)) * 1.251);
+    height: 100dvh;
+  }
+  .panel { width: min(100vw - 2 * var(--gap), 600px); height: var(--low); }
+  .story { gap: 1.1em; font-size: 14px; line-height: 1.5; }
+  .story .big { font-size: 1.25em; }
+  .crawl::after { background: linear-gradient(#000618, transparent 10%, transparent 90%, #000618); }
+  #splash .press { padding: 0.5em 0; font-size: 22px; }
 }
 #rotate {
   position: fixed;
